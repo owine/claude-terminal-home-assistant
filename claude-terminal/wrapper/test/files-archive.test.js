@@ -431,9 +431,10 @@ test('a damaged Zstandard or Brotli stream is a 422', async () => {
     fs.writeFileSync(path.join(archives, 'bad.tar.zst'), zst.subarray(0, 20));
     fs.writeFileSync(path.join(archives, 'bad.tar.br'), Buffer.from('definitely not brotli at all, no'));
     const expected = {
-        // Node's Zstandard decoder ends quietly on a cut stream: the walk
-        // finds no output at all, and says so.
-        'bad.tar.zst': /unpacks to nothing/,
+        // Node 24's Zstandard decoder reports a cut stream (Z_BUF_ERROR);
+        // Node 22's ends quietly, and the walk then finds no output at all
+        // and says so. Either way it is a 422.
+        'bad.tar.zst': /Damaged Zstandard stream|unpacks to nothing/,
         'bad.tar.br': /Damaged Brotli stream/,
     };
     for (const [name, message] of Object.entries(expected)) {
@@ -453,7 +454,9 @@ test('a Zstandard tar cut after some output is not passed off as whole', async (
     parts.push(header('noise.bin', { size: noise.length }), pad(noise), END);
     const zst = zlib.zstdCompressSync(Buffer.concat(parts));
     fs.writeFileSync(path.join(archives, 'cut.tar.zst'), zst.subarray(0, Math.floor(zst.length / 2)));
-    await assert.rejects(list('cut.tar.zst'), (err) => err.status === 422 && /ends inside an entry/.test(err.message));
+    // Node 24 reports the cut itself; on Node 22 the walk finds it.
+    await assert.rejects(list('cut.tar.zst'),
+        (err) => err.status === 422 && /Damaged Zstandard stream|ends inside an entry/.test(err.message));
 });
 
 test('a .tar.gz that is neither compressed nor a tar says it may be an encrypted backup', async () => {

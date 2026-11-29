@@ -352,8 +352,9 @@ const damaged = (why) => new FilesError(422, `Not a tar archive, or damaged (${w
  * Walk a tar's headers into `collector`. An archive that simply stops
  * between entries, without the zero blocks that end a tar, is listed as far
  * as it goes with `collector.unterminated` set: GNU tar, bsdtar and Python
- * all write them, so it was most likely cut short, and Node's Zstandard
- * decoder ends quietly on a truncated stream, so this is the only sign.
+ * all write them, so it was most likely cut short. For a plain tar this is
+ * the only sign of a cut; so it is for Zstandard on Node before 24, whose
+ * decoder ends quietly on a truncated stream (Node 24 reports Z_BUF_ERROR).
  */
 async function listTar(source, collector) {
     // Carried from a GNU long-name/link or pax record to the entry after it.
