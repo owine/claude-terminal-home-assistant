@@ -506,8 +506,9 @@ async function listArchive(handle, size, format, {
         return collector.result('tar');
     }
     const stream = decompressor(compression);
-    // autoClose off: the handle is the caller's to close.
-    const raw = handle.createReadStream({ autoClose: false });
+    // From byte 0 explicitly, not the handle's file position. autoClose off:
+    // the handle is the caller's to close.
+    const raw = handle.createReadStream({ start: 0, autoClose: false });
     const inflated = raw.pipe(stream);
     raw.on('error', (err) => inflated.destroy(err));
     const source = streamSource(inflated);

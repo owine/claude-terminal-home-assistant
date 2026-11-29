@@ -265,7 +265,7 @@ async function gunzipHead(handle, size, limit) {
     const chunks = [];
     let got = 0;
     let damaged = false;
-    const raw = handle.createReadStream({ autoClose: false });
+    const raw = handle.createReadStream({ start: 0, autoClose: false });
     const inflate = zlib.createGunzip();
     raw.on('error', (err) => inflate.destroy(err));
     try {
