@@ -3145,13 +3145,17 @@ async function checkSidebarPaste(browser, url) {
         // preview's own buttons, or on the page. Nothing is uploaded or
         // typed, and the preview stays as it was. A text paste is left alone.
         const BEHIND = '⚠️ Not uploaded: close the preview first, then paste.';
+        // clicked.png holds the text "png", not an image: the preview tries
+        // it as one, the browser refuses it, and the preview falls back to
+        // the file's text under a note. That is the preview to keep.
+        const CLICKED_PREVIEW = '(image could not be shown)\n\npng';
         const dismiss = () => wrapper.evaluate(`(() => {
             const b = document.getElementById('files-notice-close');
             if (!document.getElementById('files-notice').hidden && !b.hidden) b.click();
         })()`);
         await clickAt(list.locator('.files-row', { hasText: 'clicked.png' }), 'clicked.png');
         check('fixture: a file\'s preview is open, with focus on its row behind it',
-            (await waitFor(async () => (await previewText(wrapper)) === 'png')) && (await focused()).inSidebar, true);
+            (await waitFor(async () => (await previewText(wrapper)) === CLICKED_PREVIEW)) && (await focused()).inSidebar, true);
         const titleBefore = await wrapper.evaluate('document.getElementById("files-preview-title").textContent');
         asksBefore = asks.length;
         const imagesBehind = imageUploads;
@@ -3172,7 +3176,7 @@ async function checkSidebarPaste(browser, url) {
             { asks: asks.length - asksBefore, images: imageUploads - imagesBehind, typed: atPrompt(),
                 preview: await previewText(wrapper),
                 title: await wrapper.evaluate('document.getElementById("files-preview-title").textContent') },
-            (v) => v.asks === 0 && v.images === 0 && v.typed === '' && v.preview === 'png' && v.title === titleBefore);
+            (v) => v.asks === 0 && v.images === 0 && v.typed === '' && v.preview === CLICKED_PREVIEW && v.title === titleBefore);
         const textBehind = await paste({ text: 'text behind' });
         check('a text paste with the preview open is left alone', textBehind, (v) => !v.prevented && v.page);
         await closePreview();
