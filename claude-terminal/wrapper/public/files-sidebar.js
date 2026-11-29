@@ -87,6 +87,133 @@
         return url;
     }
 
+    // Extensions the preview shows as an image, plays as audio or video, or
+    // lists as an archive, and the most bytes it loads of one image. The
+    // server (files-download.js, files-archive.js) decides; these only spare
+    // a request that would be refused, and test/files-view.test.js holds
+    // them in step.
+    const IMAGE_EXTENSIONS = Object.freeze(['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'bmp', 'ico', 'svg']);
+    const AUDIO_EXTENSIONS = Object.freeze(['mp3', 'm4a', 'aac', 'ogg', 'oga', 'opus', 'wav', 'flac']);
+    const VIDEO_EXTENSIONS = Object.freeze(['mp4', 'm4v', 'webm', 'mov']);
+    const MAX_VIEW_BYTES = 25 * 1024 * 1024;
+    // Zip files under other names, and compressed tars: files-archive.js's
+    // ZIP_EXTENSIONS and TAR_SUFFIXES.
+    const ZIP_EXTENSIONS = Object.freeze([
+        'zip', 'whl', 'jar', 'apk', 'epub', 'xpi', 'nupkg',
+        'docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp',
+    ]);
+    const TAR_NAME = /\.(tar|tgz|tzst|tar\.gz|tar\.zst|tar\.br)$/;
+
+    /**
+     * How the preview shows a path, by its name: 'image', 'audio', 'video',
+     * 'archive' (a zip or one under another name, a tar, plain or
+     * compressed), or null for text.
+     */
+    function previewKind(p) {
+        const lower = String(p).toLowerCase();
+        if (TAR_NAME.test(lower)) return 'archive';
+        const match = /\.([a-z0-9]+)$/.exec(lower);
+        if (!match) return null;
+        if (ZIP_EXTENSIONS.includes(match[1])) return 'archive';
+        if (IMAGE_EXTENSIONS.includes(match[1])) return 'image';
+        if (AUDIO_EXTENSIONS.includes(match[1])) return 'audio';
+        if (VIDEO_EXTENSIONS.includes(match[1])) return 'video';
+        return null;
+    }
+
+    /** Whether the preview shows this path as an image, by its extension. */
+    function isImagePath(p) {
+        return previewKind(p) === 'image';
+    }
+
+    /**
+     * URL of a file for the preview's <img>, <audio> or <video>: the file
+     * inline, with its type. Relative and encoded like downloadUrl, and
+     * protected=1 likewise only with `protectedOn`.
+     */
+    function viewUrl(p, { protectedOn = false, base = 'api/files' } = {}) {
+        return base + '/view?path=' + encodeURIComponent(p) + (protectedOn ? '&protected=1' : '');
+    }
+
+    /**
+     * URL of an archive's listing, as viewUrl. With `entry`, the listing of
+     * the archive stored under that name inside it (a plain tar only).
+     */
+    function archiveUrl(p, { protectedOn = false, base = 'api/files', entry = null } = {}) {
+        return base + '/archive?path=' + encodeURIComponent(p)
+            + (entry !== null ? '&entry=' + encodeURIComponent(entry) : '')
+            + (protectedOn ? '&protected=1' : '');
+    }
+
+    /**
+     * Whether a listed entry can be opened in place: an archive stored in a
+     * plain tar, from the top level (one level down, no further).
+     */
+    function opensInPlace(listing, entry, nested = false) {
+        return !nested && listing.format === 'tar' && entry.type === 'file' && previewKind(entry.name) === 'archive';
+    }
+
+    /**
+     * What a gzipped file's preview adds to its meta line: its original
+     * name, the size it unpacks to (the gzip trailer's, a hint), and damage.
+     */
+    function gzipNote(gzip) {
+        if (!gzip) return '';
+        const parts = ['gzip' + (gzip.name ? ' of ' + gzip.name : '')];
+        if (Number.isInteger(gzip.unpacked)) parts.push('unpacks to ' + formatSize(gzip.unpacked));
+        if (gzip.damaged) parts.push('damaged: showing what could be read');
+        return parts.join(' · ');
+    }
+
+    // A local date as "2026-11-29 16:49", the width a listing's column keeps.
+    function shortDate(ms) {
+        const d = new Date(ms);
+        const two = (n) => String(n).padStart(2, '0');
+        return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate())
+            + ' ' + two(d.getHours()) + ':' + two(d.getMinutes());
+    }
+
+    /**
+     * An /archive answer as the preview shows it: `meta`, a summary line;
+     * `rows`, one per entry ({ prefix: size and date, name: as shown, open:
+     * the entry name to open in place, or null; see opensInPlace}); and
+     * `text`, the rows as plain lines (a folder ends in '/', a link shows its
+     * target). `nested` is a listing of an archive inside another. Set as
+     * textContent, never as HTML.
+     */
+    function formatArchiveListing(data, { nested = false } = {}) {
+        const total = data.total === 1 ? '1 entry' : data.total + ' entries';
+        const meta = [data.format, total + (data.incomplete ? ' so far' : ''), formatSize(data.bytes) + ' unpacked'];
+        if (data.truncated) meta.push('listing the first ' + data.entries.length);
+        const rows = data.entries.map((e) => {
+            const size = e.type === 'file' ? formatSize(e.size) : '';
+            const date = typeof e.mtime === 'number' && e.mtime > 0 ? shortDate(e.mtime) : '';
+            let name = e.name + (e.type === 'dir' ? '/' : '');
+            if (e.type === 'link') name += ' → ' + e.target;
+            return {
+                prefix: size.padStart(10) + '  ' + date.padEnd(16) + '  ',
+                name,
+                open: opensInPlace(data, e, nested) ? e.name : null,
+            };
+        });
+        const notes = [];
+        if (data.incomplete) notes.push('', '(listing stopped early: the archive is too large to read through in time)');
+        else if (data.unterminated) notes.push('', '(the archive ends without its end marker, so it may be cut short)');
+        if (!data.entries.length && !data.incomplete) notes.push('(empty archive)');
+        const text = rows.map((r) => r.prefix + r.name).concat(notes).join('\n');
+        return { meta: meta.join(' · '), rows, notes, text };
+    }
+
+    /** Seconds as "1:05" or "1:02:05", for a media file's length. */
+    function formatDuration(seconds) {
+        if (!Number.isFinite(seconds) || seconds < 0) return '';
+        const total = Math.round(seconds);
+        const h = Math.floor(total / 3600);
+        const m = Math.floor((total % 3600) / 60);
+        const sec = String(total % 60).padStart(2, '0');
+        return h ? h + ':' + String(m).padStart(2, '0') + ':' + sec : m + ':' + sec;
+    }
+
     /**
      * URL of an upload, or of its check=1 preflight (`check`, with the file's
      * `size`, and no body). Relative, like downloadUrl. No `dest` means the
@@ -311,11 +438,12 @@
     }
 
     const api = {
-        shellQuote, formatSize, formatAgo, clampWidth, relativeTo, downloadUrl,
+        shellQuote, formatSize, formatAgo, clampWidth, relativeTo, downloadUrl, isImagePath, viewUrl,
+        previewKind, archiveUrl, formatArchiveListing, formatDuration, opensInPlace, gzipNote,
         uploadUrl, uploadTarget, uploadDestination, uploadErrorText, displayName, uploadSummary, tabKeyTarget,
         isListing, unreadableNote,
         apiBase, browsesTree, uploadsAllowed, isSessions, shownSession, sessionLabel,
-        INBOX, DEFAULT_WIDTH,
+        INBOX, DEFAULT_WIDTH, IMAGE_EXTENSIONS, AUDIO_EXTENSIONS, VIDEO_EXTENSIONS, ZIP_EXTENSIONS, MAX_VIEW_BYTES,
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     root.FilesSidebar = api;

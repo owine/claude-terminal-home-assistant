@@ -22,7 +22,8 @@
 //                             what makes Copy path and Copy contents safe
 //   setStatus(message, type, persistent)  the header's status line
 // Everything else here is its own: its elements, fetches and state. Every
-// name and every file body goes in through textContent, never as HTML. Of
+// name and every file body goes in through textContent or as a text node
+// (append() of a string), never as HTML. Of
 // the terminal iframe it touches only the width (ttyd refits itself on its
 // window's resize event) and, after Insert path, the terminal's focus.
 //
@@ -69,6 +70,10 @@
         const previewTitle = document.getElementById('files-preview-title');
         const previewMeta = document.getElementById('files-preview-meta');
         const previewBody = document.getElementById('files-preview-body');
+        const previewImage = document.getElementById('files-preview-image');
+        const previewAudio = document.getElementById('files-preview-audio');
+        const previewVideo = document.getElementById('files-preview-video');
+        const mediaElements = { image: previewImage, audio: previewAudio, video: previewVideo };
         const downloadBtn = document.getElementById('files-download-btn');
         const copyContentBtn = document.getElementById('files-copy-content-btn');
         const menu = document.getElementById('files-menu');
@@ -1012,6 +1017,7 @@
             // protected file with the toggle off) means a refused download.
             downloadBtn.disabled = true;
             setPreviewContent(null);
+            hideMedia();
             previewTitle.textContent = filePath;
             previewMeta.textContent = '';
             previewBody.textContent = 'Loading…';
@@ -1033,10 +1039,29 @@
                     return;
                 }
                 const parts = [helpers.formatSize(data.size), 'modified ' + new Date(data.mtime).toLocaleString()];
-                if (data.truncated) parts.push('showing the first ' + helpers.formatSize(data.limit));
+                const kind = helpers.previewKind(filePath);
+                // A file shown as anything but text says nothing about a
+                // cut: its own bytes come from view or archive, whole.
+                // A .gz is shown unpacked: its note says so, and the cut is
+                // of the unpacked text.
+                const gzip = helpers.gzipNote(data.gzip);
+                if (gzip) parts.push(gzip);
+                if (data.truncated && !kind) parts.push('showing the first ' + helpers.formatSize(data.limit));
                 previewMeta.textContent = parts.join(' · ');
-                previewBody.textContent = data.binary ? '(binary file, no preview)' : data.content;
+                const text = data.binary ? null : data.content;
+                const opts = { protectedOn: showProtected.checked, base };
+                if (kind === 'image' && data.size > helpers.MAX_VIEW_BYTES) {
+                    previewBody.textContent = '(image too large to preview: ' + helpers.formatSize(data.size)
+                        + ', the limit is ' + helpers.formatSize(helpers.MAX_VIEW_BYTES) + '. Download it instead.)';
+                } else if (kind === 'image' || kind === 'audio' || kind === 'video') {
+                    showMedia(gen, kind, helpers.viewUrl(filePath, opts), filePath, text);
+                } else if (kind === 'archive') {
+                    showArchive(gen, filePath, opts, parts.join(' · '));
+                } else {
+                    previewBody.textContent = text === null ? '(binary file, no preview)' : text;
+                }
                 downloadBtn.disabled = false;
+                // An SVG is text too, and Copy contents copies it.
                 if (!data.binary) setPreviewContent(data.content, data.truncated ? data.limit : null);
             } catch (err) {
                 if (gen !== previewGen) return;
@@ -1065,6 +1090,8 @@
             const owedFrom = questionFocusOwedFrom;
             questionFocusOwedFrom = null;
             preview.classList.remove('active');
+            // Nothing plays on behind a closed preview.
+            hideMedia();
             if (previewSensitive) blankPreview();
             syncQuestionBadge();
             if (!wasOpen || !focusQuestion || !answerPrompt || sidebar.classList.contains('collapsed')) return;
@@ -1090,9 +1117,144 @@
             previewSensitive = false;
             downloadBtn.disabled = true;
             setPreviewContent(null);
+            hideMedia();
             previewTitle.textContent = '';
             previewMeta.textContent = '';
             previewBody.textContent = '';
+        }
+
+        // What an archive holds, under the file's own meta line. Its own
+        // request, after the preview's: a big .tar.gz takes seconds to read
+        // through, and the preview's meta should not wait for it.
+        //
+        // An archive stored in a plain tar (a backup's per-app .tar.gz) shows
+        // as a button: it lists that archive in place, with a way back to
+        // the outer listing, which is kept rather than fetched again. Each
+        // listing request is numbered, so a slow one that lands after the
+        // user moved on (another entry, Back, another file) is dropped.
+        let archiveGen = 0;
+        function showArchive(gen, filePath, opts, fileMeta) {
+            let outer = null;   // the outer listing, once it has loaded
+
+            async function load(entry) {
+                const mine = ++archiveGen;
+                previewBody.textContent = entry === null ? 'Reading the archive…' : 'Reading ' + entry + '…';
+                try {
+                    const data = await getJson(helpers.archiveUrl(filePath, { ...opts, entry }));
+                    if (gen !== previewGen || mine !== archiveGen) return;
+                    if (entry === null) outer = data;
+                    render(data, entry);
+                } catch (err) {
+                    if (gen !== previewGen || mine !== archiveGen) return;
+                    previewMeta.textContent = fileMeta;
+                    previewBody.textContent = '';
+                    if (entry !== null) previewBody.append(backButton(), '\n\n');
+                    previewBody.append('⚠️ ' + err.message);
+                }
+            }
+
+            function backButton() {
+                const back = document.createElement('button');
+                back.type = 'button';
+                back.className = 'files-archive-entry';
+                back.textContent = '← back to ' + filePath.split('/').pop();
+                back.addEventListener('click', () => {
+                    ++archiveGen;   // drops an inner listing still loading
+                    if (outer) render(outer, null);
+                    else load(null);
+                });
+                return back;
+            }
+
+            function render(data, entry) {
+                const listing = helpers.formatArchiveListing(data, { nested: entry !== null });
+                previewMeta.textContent = entry === null
+                    ? fileMeta + ' · ' + listing.meta
+                    : fileMeta + ' · inside: ' + entry + ' · ' + listing.meta;
+                previewBody.textContent = '';
+                if (entry !== null) previewBody.append(backButton(), '\n\n');
+                for (const row of listing.rows) {
+                    previewBody.append(row.prefix);
+                    if (row.open === null) {
+                        previewBody.append(row.name);
+                    } else {
+                        const open = document.createElement('button');
+                        open.type = 'button';
+                        open.className = 'files-archive-entry';
+                        open.title = 'List what this archive holds';
+                        open.textContent = row.name;
+                        open.addEventListener('click', () => load(row.open));
+                        previewBody.append(open);
+                    }
+                    previewBody.append('\n');
+                }
+                if (listing.notes.length) previewBody.append(listing.notes.join('\n'));
+                previewBody.scrollTop = 0;
+            }
+
+            load(null);
+        }
+
+        // The preview's image, audio or video (`kind`), for preview
+        // generation `gen`. The text stays in view until it is ready, so a
+        // large image does not flash its bytes as text, and is shown again
+        // should the browser refuse the file: not decodable, a codec it
+        // lacks, or refused by the server (a media element sees only an
+        // error). `fallback` is that text, null for a binary file. A reply
+        // for an older generation is dropped, like openPreview's.
+        let mediaGen = 0;
+        let mediaKind = null;
+        let mediaFallback = null;
+        function showMedia(gen, kind, src, label, fallback) {
+            mediaGen = gen;
+            mediaKind = kind;
+            mediaFallback = fallback;
+            const el = mediaElements[kind];
+            if (kind === 'image') el.alt = label;
+            else el.setAttribute('aria-label', label);
+            previewBody.textContent = kind === 'image' ? 'Loading image…' : 'Loading…';
+            el.src = src;
+        }
+        // Removing src stops a load still running and silences a player,
+        // and leaves no protected file behind in the DOM once the preview
+        // is blanked. load() makes a media element let go of its stream.
+        function hideMedia() {
+            mediaGen = 0;
+            mediaKind = null;
+            mediaFallback = null;
+            for (const el of Object.values(mediaElements)) {
+                el.hidden = true;
+                if (!el.hasAttribute('src')) continue;
+                if (el !== previewImage) el.pause();
+                el.removeAttribute('src');
+                if (el !== previewImage) el.load();
+            }
+            previewImage.alt = '';
+            previewBody.hidden = false;
+        }
+        function mediaReady(kind, details) {
+            if (mediaGen !== previewGen || mediaKind !== kind) return;
+            previewBody.hidden = true;
+            mediaElements[kind].hidden = false;
+            const extra = details.filter(Boolean).join(' · ');
+            if (extra) previewMeta.textContent += ' · ' + extra;
+        }
+        function mediaFailed(kind) {
+            if (mediaGen !== previewGen || mediaKind !== kind) return;
+            const text = mediaFallback;
+            hideMedia();
+            const what = kind === 'image' ? '(image could not be shown)' : '(this browser cannot play this file)';
+            previewBody.textContent = what + (text === null ? '' : '\n\n' + text);
+        }
+        const dimensions = (w, h) => (w && h ? w + ' × ' + h : '');
+        previewImage.addEventListener('load', () => mediaReady('image',
+            [dimensions(previewImage.naturalWidth, previewImage.naturalHeight)]));
+        previewAudio.addEventListener('loadedmetadata', () => mediaReady('audio',
+            [helpers.formatDuration(previewAudio.duration)]));
+        previewVideo.addEventListener('loadedmetadata', () => mediaReady('video',
+            [helpers.formatDuration(previewVideo.duration), dimensions(previewVideo.videoWidth, previewVideo.videoHeight)]));
+        for (const [kind, el] of Object.entries(mediaElements)) {
+            el.addEventListener('error', () => mediaFailed(kind));
         }
 
         // Set when the sidebar opened on a question under the preview: the

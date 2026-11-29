@@ -663,7 +663,35 @@ not reachable. Which files it shows follows Studio Code Server's defaults:
   those bytes; rename it there to bring it back.
 
 Previews show at most the first 256 KB of a file, as plain text; binary files
-are recognised and not shown. A folder lists at most 1000 entries.
+are recognised and not shown. Some kinds are shown as what they are instead:
+
+- **Images** (PNG, JPEG, GIF, WebP, AVIF, BMP, ICO, SVG) as pictures, up to
+  25 MB each. An SVG's text can be copied too, and any script in it never runs.
+- **Audio** (MP3, M4A, AAC, OGG, Opus, WAV, FLAC) and **video** (MP4, M4V,
+  WebM, MOV) in a player you can seek, with no size limit: the file streams.
+  Whether one plays is up to your browser (MOV mostly plays in Safari only).
+  Closing the preview stops it.
+- **Archives** as a list of what they hold: names, sizes and dates, nothing
+  extracted. That is ZIP and the formats that are zips under another name
+  (Python wheels `.whl`, `.jar`, `.apk`, `.epub`, `.xpi`, `.nupkg`, and
+  Office/OpenDocument files), and TAR, plain or compressed: `.tar.gz`/`.tgz`,
+  `.tar.zst`/`.tzst` and `.tar.br`. A listing shows the first 2000 entries and
+  counts the rest. A large compressed tar has to be unpacked to be listed, so
+  it stops after 10 seconds and says so; a plain `.tar` lists quickly at any
+  size. Listing an archive counts towards the same two-at-a-time limit as zip
+  downloads.
+- **Archives inside a plain `.tar`** show as links: click one to list what it
+  holds, and **← back** to return. A Home Assistant backup is such a tar,
+  with one `.tar.gz` per app, so each app's files can be looked through
+  without restoring anything. A backup made with a password keeps those
+  inner archives encrypted, and they cannot be listed here. Only one level
+  down, and only inside a plain `.tar`.
+- **A single `.gz` file** (not a `.tar.gz`) is shown unpacked as text, with
+  its original name and unpacked size when the file records them. Like any
+  preview it shows at most the first 256 KB.
+
+Anything else, or a file your browser cannot show, can still be downloaded. A
+folder lists at most 1000 entries.
 
 **Show protected files.** Tick it to preview and download the files marked
 🔒. An amber strip across the sidebar stays up while it is on. Nothing

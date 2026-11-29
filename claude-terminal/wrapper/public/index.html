@@ -1124,6 +1124,70 @@
             min-height: 120px;
         }
 
+        /* An image file, from api/files/view (served inline, sandboxed). The
+           checkerboard shows where an image is transparent. Never scaled up:
+           an icon stays icon-sized. */
+        #files-preview-image {
+            display: block;
+            align-self: center;
+            max-width: 100%;
+            max-height: calc(90vh - 150px);
+            max-height: calc(90dvh - 150px);
+            min-height: 0;
+            object-fit: contain;
+            margin-bottom: 12px;
+            border: 1px solid #3d3d3d;
+            border-radius: 4px;
+            background-color: #1e1e1e;
+            background-image:
+                linear-gradient(45deg, #2a2a2a 25%, transparent 25%, transparent 75%, #2a2a2a 75%),
+                linear-gradient(45deg, #2a2a2a 25%, transparent 25%, transparent 75%, #2a2a2a 75%);
+            background-size: 16px 16px;
+            background-position: 0 0, 8px 8px;
+        }
+
+        /* An archive stored in a plain tar, listed in place on click; and
+           the way back. Plain text in the listing's own font, but a link. */
+        .files-archive-entry {
+            font: inherit;
+            color: #4fc1ff;
+            background: none;
+            border: none;
+            padding: 0;
+            cursor: pointer;
+            text-decoration: underline;
+            text-align: left;
+        }
+
+        .files-archive-entry:hover,
+        .files-archive-entry:focus-visible {
+            color: #9cdcfe;
+        }
+
+        /* Audio and video (api/files/view, with byte ranges). */
+        #files-preview-audio {
+            width: 100%;
+            margin-bottom: 12px;
+        }
+
+        #files-preview-video {
+            display: block;
+            align-self: center;
+            max-width: 100%;
+            max-height: calc(90vh - 150px);
+            max-height: calc(90dvh - 150px);
+            margin-bottom: 12px;
+            background: #000;
+            border-radius: 4px;
+        }
+
+        #files-preview-image[hidden],
+        #files-preview-audio[hidden],
+        #files-preview-video[hidden],
+        #files-preview-body[hidden] {
+            display: none;
+        }
+
         /* Phones: the sidebar covers the terminal instead of squeezing it, and
            collapsed it gets out of the way entirely - the header button opens
            it, and a 36px rail is a tenth of a phone's width. */
@@ -1301,6 +1365,9 @@
             <div id="files-preview-title"></div>
             <div id="files-preview-meta"></div>
             <pre id="files-preview-body"></pre>
+            <img id="files-preview-image" alt="" hidden>
+            <audio id="files-preview-audio" controls preload="metadata" hidden></audio>
+            <video id="files-preview-video" controls playsinline preload="metadata" hidden></video>
             <div class="modal-buttons">
                 <button type="button" id="files-insert-btn" class="modal-btn modal-btn-primary" title="Type the path at the terminal prompt">Insert path</button>
                 <button type="button" id="files-download-btn" class="modal-btn modal-btn-secondary" title="Save this file to your device" disabled>Download</button>
