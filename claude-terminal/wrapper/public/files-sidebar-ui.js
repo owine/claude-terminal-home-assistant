@@ -69,6 +69,7 @@
         const previewTitle = document.getElementById('files-preview-title');
         const previewMeta = document.getElementById('files-preview-meta');
         const previewBody = document.getElementById('files-preview-body');
+        const previewImage = document.getElementById('files-preview-image');
         const downloadBtn = document.getElementById('files-download-btn');
         const copyContentBtn = document.getElementById('files-copy-content-btn');
         const menu = document.getElementById('files-menu');
@@ -1012,6 +1013,7 @@
             // protected file with the toggle off) means a refused download.
             downloadBtn.disabled = true;
             setPreviewContent(null);
+            hideImage();
             previewTitle.textContent = filePath;
             previewMeta.textContent = '';
             previewBody.textContent = 'Loading…';
@@ -1033,10 +1035,22 @@
                     return;
                 }
                 const parts = [helpers.formatSize(data.size), 'modified ' + new Date(data.mtime).toLocaleString()];
-                if (data.truncated) parts.push('showing the first ' + helpers.formatSize(data.limit));
+                const image = helpers.isImagePath(filePath);
+                // An image's text is not what the preview shows, so it says
+                // nothing about a cut. Its own bytes come from view, whole.
+                if (data.truncated && !image) parts.push('showing the first ' + helpers.formatSize(data.limit));
                 previewMeta.textContent = parts.join(' · ');
-                previewBody.textContent = data.binary ? '(binary file, no preview)' : data.content;
+                const text = data.binary ? null : data.content;
+                if (image && data.size <= helpers.MAX_VIEW_BYTES) {
+                    showImage(gen, helpers.viewUrl(filePath, { protectedOn: showProtected.checked, base }), filePath, text);
+                } else if (image) {
+                    previewBody.textContent = '(image too large to preview: ' + helpers.formatSize(data.size)
+                        + ', the limit is ' + helpers.formatSize(helpers.MAX_VIEW_BYTES) + '. Download it instead.)';
+                } else {
+                    previewBody.textContent = text === null ? '(binary file, no preview)' : text;
+                }
                 downloadBtn.disabled = false;
+                // An SVG is text too, and Copy contents copies it.
                 if (!data.binary) setPreviewContent(data.content, data.truncated ? data.limit : null);
             } catch (err) {
                 if (gen !== previewGen) return;
@@ -1090,10 +1104,51 @@
             previewSensitive = false;
             downloadBtn.disabled = true;
             setPreviewContent(null);
+            hideImage();
             previewTitle.textContent = '';
             previewMeta.textContent = '';
             previewBody.textContent = '';
         }
+
+        // The preview's image, for preview generation `gen`. The text stays
+        // hidden behind it while it loads, so a large image does not flash
+        // "Loading…" and then its bytes as text. `fallback` is the body's
+        // text (null for a binary file) should the browser refuse it: not
+        // decodable, or refused by the server (an <img> sees only an error).
+        // A reply for an older generation is dropped, like openPreview's.
+        let imageGen = 0;
+        let imageFallback = null;
+        function showImage(gen, src, alt, fallback) {
+            imageGen = gen;
+            imageFallback = fallback;
+            previewImage.alt = alt;
+            previewBody.textContent = 'Loading image…';
+            previewImage.src = src;
+        }
+        // Removing src stops a load still running, and leaves no protected
+        // image behind in the DOM once the preview is blanked.
+        function hideImage() {
+            imageGen = 0;
+            imageFallback = null;
+            previewImage.hidden = true;
+            previewImage.removeAttribute('src');
+            previewImage.alt = '';
+            previewBody.hidden = false;
+        }
+        previewImage.addEventListener('load', () => {
+            if (imageGen !== previewGen) return;
+            previewBody.hidden = true;
+            previewImage.hidden = false;
+            if (previewImage.naturalWidth && previewImage.naturalHeight) {
+                previewMeta.textContent += ' · ' + previewImage.naturalWidth + ' × ' + previewImage.naturalHeight;
+            }
+        });
+        previewImage.addEventListener('error', () => {
+            if (imageGen !== previewGen) return;
+            const text = imageFallback;
+            hideImage();
+            previewBody.textContent = '(image could not be shown)' + (text === null ? '' : '\n\n' + text);
+        });
 
         // Set when the sidebar opened on a question under the preview: the
         // element focus stayed on, for closePreview to give the question

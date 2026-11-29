@@ -663,7 +663,11 @@ not reachable. Which files it shows follows Studio Code Server's defaults:
   those bytes; rename it there to bring it back.
 
 Previews show at most the first 256 KB of a file, as plain text; binary files
-are recognised and not shown. A folder lists at most 1000 entries.
+are recognised and not shown. Images (PNG, JPEG, GIF, WebP, AVIF, BMP, ICO and
+SVG) are shown as pictures instead, up to 25 MB each; a larger one, or a format
+the browser cannot draw (HEIC, TIFF), can still be downloaded. An SVG's text can
+be copied too, and any script in it never runs. A folder lists at most 1000
+entries.
 
 **Show protected files.** Tick it to preview and download the files marked
 🔒. An amber strip across the sidebar stays up while it is on. Nothing

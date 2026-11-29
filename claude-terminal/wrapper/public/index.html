@@ -1124,6 +1124,33 @@
             min-height: 120px;
         }
 
+        /* An image file, from api/files/view (served inline, sandboxed). The
+           checkerboard shows where an image is transparent. Never scaled up:
+           an icon stays icon-sized. */
+        #files-preview-image {
+            display: block;
+            align-self: center;
+            max-width: 100%;
+            max-height: calc(90vh - 150px);
+            max-height: calc(90dvh - 150px);
+            min-height: 0;
+            object-fit: contain;
+            margin-bottom: 12px;
+            border: 1px solid #3d3d3d;
+            border-radius: 4px;
+            background-color: #1e1e1e;
+            background-image:
+                linear-gradient(45deg, #2a2a2a 25%, transparent 25%, transparent 75%, #2a2a2a 75%),
+                linear-gradient(45deg, #2a2a2a 25%, transparent 25%, transparent 75%, #2a2a2a 75%);
+            background-size: 16px 16px;
+            background-position: 0 0, 8px 8px;
+        }
+
+        #files-preview-image[hidden],
+        #files-preview-body[hidden] {
+            display: none;
+        }
+
         /* Phones: the sidebar covers the terminal instead of squeezing it, and
            collapsed it gets out of the way entirely - the header button opens
            it, and a 36px rail is a tenth of a phone's width. */
@@ -1301,6 +1328,7 @@
             <div id="files-preview-title"></div>
             <div id="files-preview-meta"></div>
             <pre id="files-preview-body"></pre>
+            <img id="files-preview-image" alt="" hidden>
             <div class="modal-buttons">
                 <button type="button" id="files-insert-btn" class="modal-btn modal-btn-primary" title="Type the path at the terminal prompt">Insert path</button>
                 <button type="button" id="files-download-btn" class="modal-btn modal-btn-secondary" title="Save this file to your device" disabled>Download</button>

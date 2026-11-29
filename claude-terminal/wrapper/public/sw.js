@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'claude-ha-';
-const CACHE_NAME = `${CACHE_PREFIX}v31`;
+const CACHE_NAME = `${CACHE_PREFIX}v32`;
 const OFFLINE_URL = './offline.html';
 // Every path is relative: under Home Assistant ingress the app is served
 // beneath a per-session path prefix, and these resolve against sw.js's URL.
@@ -61,8 +61,9 @@ self.addEventListener('fetch', (event) => {
     // straight to the network, never through this worker. A zip streams
     // for as long as the folder takes to deflate, nothing in one is
     // cacheable, and offline the navigation branch below would hand
-    // the browser offline.html to save under the download's name.
-    if (/\/api\/(files|scratchpad\/[^/]+)\/download(-zip)?$/.test(new URL(event.request.url).pathname)) return;
+    // the browser offline.html to save under the download's name. The
+    // preview's images (view) are file reads too, and no-store.
+    if (/\/api\/(files|scratchpad\/[^/]+)\/(download(-zip)?|view)$/.test(new URL(event.request.url).pathname)) return;
 
     // Navigations: network, else the offline page - never a cached page.
     // The terminal needs a live connection to the add-on, so an offline copy

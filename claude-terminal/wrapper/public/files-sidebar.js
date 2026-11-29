@@ -87,6 +87,28 @@
         return url;
     }
 
+    // Extensions the preview shows as an image, and the most bytes it loads
+    // of one. The server's IMAGE_TYPES and MAX_VIEW_BYTES (files-download.js)
+    // decide; these only spare a request that would be refused, and
+    // test/files-sidebar.test.js holds them in step.
+    const IMAGE_EXTENSIONS = Object.freeze(['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'bmp', 'ico', 'svg']);
+    const MAX_VIEW_BYTES = 25 * 1024 * 1024;
+
+    /** Whether the preview shows this path as an image, by its extension. */
+    function isImagePath(p) {
+        const match = /\.([A-Za-z0-9]+)$/.exec(String(p));
+        return Boolean(match) && IMAGE_EXTENSIONS.includes(match[1].toLowerCase());
+    }
+
+    /**
+     * URL of an image for the preview's <img>: the file inline, with its
+     * image type. Relative and encoded like downloadUrl, and protected=1
+     * likewise only with `protectedOn`.
+     */
+    function viewUrl(p, { protectedOn = false, base = 'api/files' } = {}) {
+        return base + '/view?path=' + encodeURIComponent(p) + (protectedOn ? '&protected=1' : '');
+    }
+
     /**
      * URL of an upload, or of its check=1 preflight (`check`, with the file's
      * `size`, and no body). Relative, like downloadUrl. No `dest` means the
@@ -311,11 +333,11 @@
     }
 
     const api = {
-        shellQuote, formatSize, formatAgo, clampWidth, relativeTo, downloadUrl,
+        shellQuote, formatSize, formatAgo, clampWidth, relativeTo, downloadUrl, isImagePath, viewUrl,
         uploadUrl, uploadTarget, uploadDestination, uploadErrorText, displayName, uploadSummary, tabKeyTarget,
         isListing, unreadableNote,
         apiBase, browsesTree, uploadsAllowed, isSessions, shownSession, sessionLabel,
-        INBOX, DEFAULT_WIDTH,
+        INBOX, DEFAULT_WIDTH, IMAGE_EXTENSIONS, MAX_VIEW_BYTES,
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     root.FilesSidebar = api;

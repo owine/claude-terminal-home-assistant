@@ -2,7 +2,8 @@
 
 /**
  * Downloads for the Files sidebar: one file as an attachment, or a folder as
- * a zip streamed with yazl.
+ * a zip streamed with yazl. Also the preview's images (/view): one file
+ * inline, which is a download in all but its headers.
  *
  * A module of its own rather than more of files-api.js, which is the
  * read-only browser (list, preview, recent changes, the config check) and
@@ -127,7 +128,8 @@ const IDLE_MS = 60 * 1000;
 // Headers a failed download may already have set. An error answer is JSON and
 // must never be saved as an attachment.
 function dropAttachmentHeaders(res) {
-    for (const header of ['Content-Disposition', 'Content-Type', 'Content-Length', 'X-Content-Type-Options']) {
+    for (const header of ['Content-Disposition', 'Content-Type', 'Content-Length', 'X-Content-Type-Options',
+        'Content-Security-Policy', 'Cross-Origin-Resource-Policy']) {
         res.removeHeader(header);
     }
 }
@@ -177,11 +179,11 @@ function streamBody(res, { makeSource, through = [], release, label = 'download'
 }
 
 /**
- * Send an opened file ({ handle, stat }) as an attachment, on streamBody. The
- * filename goes through Express's res.attachment(), which encodes it per
- * RFC 6266 (ASCII fallback plus filename* in UTF-8).
+ * Send an opened file ({ handle, stat }) on streamBody, with the headers
+ * `setHeaders(res)` sets. Shared by the attachment and the inline image, so
+ * they cannot differ in cleanup or in how a file that changes is handled.
  */
-function sendAttachment({ handle, stat, name }, req, res, { log = console.error, idleMs = IDLE_MS } = {}) {
+function sendOpened({ handle, stat, name }, req, res, setHeaders, { log = console.error, idleMs = IDLE_MS } = {}) {
     const release = () => { handle.close().catch(() => {}); };
     try {
         if (res.destroyed || res.writableEnded) {
@@ -189,12 +191,8 @@ function sendAttachment({ handle, stat, name }, req, res, { log = console.error,
             return;
         }
         res.status(200);
-        res.attachment(name);
-        res.set({
-            'Content-Type': 'application/octet-stream',
-            'Content-Length': String(stat.size),
-            'X-Content-Type-Options': 'nosniff',
-        });
+        setHeaders(res);
+        res.set('Content-Length', String(stat.size));
     } catch (err) {
         release();
         dropAttachmentHeaders(res);
@@ -216,6 +214,68 @@ function sendAttachment({ handle, stat, name }, req, res, { log = console.error,
         log,
         idleMs,
     });
+}
+
+/**
+ * Send an opened file ({ handle, stat, name }) as an attachment. The
+ * filename goes through Express's res.attachment(), which encodes it per
+ * RFC 6266 (ASCII fallback plus filename* in UTF-8).
+ */
+function sendAttachment(opened, req, res, options = {}) {
+    sendOpened(opened, req, res, (r) => {
+        r.attachment(opened.name);
+        r.set({
+            'Content-Type': 'application/octet-stream',
+            'X-Content-Type-Options': 'nosniff',
+        });
+    }, options);
+}
+
+// Image formats the preview shows, by extension: the ones every browser the
+// app supports decodes in an <img>. HEIC and TIFF are left out (Safari only),
+// and so download as before. Mirrored by IMAGE_EXTENSIONS in
+// public/files-sidebar.js, which test/files-sidebar.test.js holds in step.
+const IMAGE_TYPES = Object.freeze({
+    png: 'image/png',
+    jpg: 'image/jpeg',
+    jpeg: 'image/jpeg',
+    gif: 'image/gif',
+    webp: 'image/webp',
+    avif: 'image/avif',
+    bmp: 'image/bmp',
+    ico: 'image/x-icon',
+    svg: 'image/svg+xml',
+});
+// Bytes of one image the preview loads. Bigger ones are offered as a
+// download only: decoding a camera snapshot archive's 100 MB panorama would
+// cost a phone more than a look is worth. Mirrored in files-sidebar.js.
+const MAX_VIEW_BYTES = 25 * 1024 * 1024;
+
+/** The image type a name's extension says, or null. */
+function imageType(name) {
+    const match = /\.([a-z0-9]+)$/i.exec(String(name));
+    return match ? IMAGE_TYPES[match[1].toLowerCase()] || null : null;
+}
+
+/**
+ * Send an opened image inline, for the preview's <img>. Its type comes from
+ * the name, never from sniffing (nosniff), so a file named .png is decoded
+ * as a PNG or not at all. The CSP's sandbox and default-src 'none' matter
+ * for SVG: shown in an <img> it runs no script anyway, but the same URL
+ * opened on its own (a new tab) would otherwise be a same-origin document
+ * whose script could drive the terminal. Under the sandbox it has an opaque
+ * origin, and no script runs at all.
+ */
+function sendInlineImage(opened, req, res, options = {}) {
+    sendOpened(opened, req, res, (r) => {
+        r.set({
+            'Content-Type': opened.type,
+            'Content-Disposition': 'inline',
+            'X-Content-Type-Options': 'nosniff',
+            'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+            'Cross-Origin-Resource-Policy': 'same-origin',
+        });
+    }, options);
 }
 
 /**
@@ -549,6 +609,7 @@ function createDownloads({
     return {
         openForDownload,
         sendFile: (opened, req, res, log) => sendAttachment(opened, req, res, { log, idleMs }),
+        sendImage: (opened, req, res, log) => sendInlineImage(opened, req, res, { log, idleMs }),
         planZip,
         sendZip,
     };
@@ -562,7 +623,8 @@ function createDownloads({
  * a request the browser marks cross-site (Sec-Fetch-Site) is refused before
  * anything else, so another site cannot start one either (http-guards.js,
  * createCrossSiteGuard). Every failure before the first byte is a JSON
- * error; after it, the response is aborted and logged.
+ * error; after it, the response is aborted and logged. /view is the same
+ * single-file read under the same guards, answered inline as an image.
  *
  * At most `zipSlots.max` zips run at once (across every router sharing
  * `zipSlots`), counted from the request until the
@@ -597,6 +659,28 @@ function createDownloadRouter({
             return sendError(res, err, log);
         }
         downloads.sendFile(opened, req, res, log);
+    });
+
+    // An image, inline, for the preview (sendInlineImage). Its type is
+    // checked by the requested name before anything is opened, and its size
+    // once it is: neither refusal holds a descriptor.
+    router.get('/view', sameSite, fileLimiter, async (req, res) => {
+        res.set('Cache-Control', 'no-store');
+        let opened;
+        try {
+            if (typeof req.query.path !== 'string' || !imageType(req.query.path)) {
+                throw new FilesError(415, 'Not an image the preview can show');
+            }
+            opened = await downloads.openForDownload(req.query.path, { allowSensitive: allowsProtected(req) });
+        } catch (err) {
+            return sendError(res, err, log);
+        }
+        if (opened.stat.size > MAX_VIEW_BYTES) {
+            await opened.handle.close().catch(() => {});
+            return sendError(res, new FilesError(413,
+                `Too large to preview (${formatSize(opened.stat.size)}, the limit is ${formatSize(MAX_VIEW_BYTES)}). Download it instead.`), log);
+        }
+        downloads.sendImage({ ...opened, type: imageType(req.query.path) }, req, res, log);
     });
 
     // protected=1 is not read here: zips never hold protected files.
@@ -645,7 +729,11 @@ module.exports = {
     createDownloadRouter,
     createZipSlots,
     sendAttachment,
+    sendInlineImage,
+    imageType,
     streamBody,
+    IMAGE_TYPES,
+    MAX_VIEW_BYTES,
     MAX_ZIP_BYTES,
     MAX_CONCURRENT_ZIPS,
 };
