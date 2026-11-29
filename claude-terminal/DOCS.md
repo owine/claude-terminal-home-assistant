@@ -663,11 +663,23 @@ not reachable. Which files it shows follows Studio Code Server's defaults:
   those bytes; rename it there to bring it back.
 
 Previews show at most the first 256 KB of a file, as plain text; binary files
-are recognised and not shown. Images (PNG, JPEG, GIF, WebP, AVIF, BMP, ICO and
-SVG) are shown as pictures instead, up to 25 MB each; a larger one, or a format
-the browser cannot draw (HEIC, TIFF), can still be downloaded. An SVG's text can
-be copied too, and any script in it never runs. A folder lists at most 1000
-entries.
+are recognised and not shown. Some kinds are shown as what they are instead:
+
+- **Images** (PNG, JPEG, GIF, WebP, AVIF, BMP, ICO, SVG) as pictures, up to
+  25 MB each. An SVG's text can be copied too, and any script in it never runs.
+- **Audio** (MP3, M4A, AAC, OGG, Opus, WAV, FLAC) and **video** (MP4, M4V,
+  WebM, MOV) in a player you can seek, with no size limit: the file streams.
+  Whether one plays is up to your browser (MOV mostly plays in Safari only).
+  Closing the preview stops it.
+- **Archives** (ZIP, TAR, TAR.GZ/TGZ) as a list of what they hold: names, sizes
+  and dates, nothing extracted. A listing shows the first 2000 entries and
+  counts the rest. A large `.tar.gz` has to be unpacked to be listed, so it
+  stops after 10 seconds and says so; a plain `.tar` lists quickly at any size.
+  Listing an archive counts towards the same two-at-a-time limit as zip
+  downloads.
+
+Anything else, or a file your browser cannot show, can still be downloaded. A
+folder lists at most 1000 entries.
 
 **Show protected files.** Tick it to preview and download the files marked
 🔒. An amber strip across the sidebar stays up while it is on. Nothing

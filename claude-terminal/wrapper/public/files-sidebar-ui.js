@@ -70,6 +70,9 @@
         const previewMeta = document.getElementById('files-preview-meta');
         const previewBody = document.getElementById('files-preview-body');
         const previewImage = document.getElementById('files-preview-image');
+        const previewAudio = document.getElementById('files-preview-audio');
+        const previewVideo = document.getElementById('files-preview-video');
+        const mediaElements = { image: previewImage, audio: previewAudio, video: previewVideo };
         const downloadBtn = document.getElementById('files-download-btn');
         const copyContentBtn = document.getElementById('files-copy-content-btn');
         const menu = document.getElementById('files-menu');
@@ -1013,7 +1016,7 @@
             // protected file with the toggle off) means a refused download.
             downloadBtn.disabled = true;
             setPreviewContent(null);
-            hideImage();
+            hideMedia();
             previewTitle.textContent = filePath;
             previewMeta.textContent = '';
             previewBody.textContent = 'Loading…';
@@ -1035,17 +1038,21 @@
                     return;
                 }
                 const parts = [helpers.formatSize(data.size), 'modified ' + new Date(data.mtime).toLocaleString()];
-                const image = helpers.isImagePath(filePath);
-                // An image's text is not what the preview shows, so it says
-                // nothing about a cut. Its own bytes come from view, whole.
-                if (data.truncated && !image) parts.push('showing the first ' + helpers.formatSize(data.limit));
+                const kind = helpers.previewKind(filePath);
+                // A file shown as anything but text says nothing about a
+                // cut: its own bytes come from view or archive, whole.
+                if (data.truncated && !kind) parts.push('showing the first ' + helpers.formatSize(data.limit));
                 previewMeta.textContent = parts.join(' · ');
                 const text = data.binary ? null : data.content;
-                if (image && data.size <= helpers.MAX_VIEW_BYTES) {
-                    showImage(gen, helpers.viewUrl(filePath, { protectedOn: showProtected.checked, base }), filePath, text);
-                } else if (image) {
+                const opts = { protectedOn: showProtected.checked, base };
+                if (kind === 'image' && data.size > helpers.MAX_VIEW_BYTES) {
                     previewBody.textContent = '(image too large to preview: ' + helpers.formatSize(data.size)
                         + ', the limit is ' + helpers.formatSize(helpers.MAX_VIEW_BYTES) + '. Download it instead.)';
+                } else if (kind === 'image' || kind === 'audio' || kind === 'video') {
+                    showMedia(gen, kind, helpers.viewUrl(filePath, opts), filePath, text);
+                } else if (kind === 'archive') {
+                    previewBody.textContent = 'Reading the archive…';
+                    listArchive(gen, helpers.archiveUrl(filePath, opts), parts.join(' · '));
                 } else {
                     previewBody.textContent = text === null ? '(binary file, no preview)' : text;
                 }
@@ -1079,6 +1086,8 @@
             const owedFrom = questionFocusOwedFrom;
             questionFocusOwedFrom = null;
             preview.classList.remove('active');
+            // Nothing plays on behind a closed preview.
+            hideMedia();
             if (previewSensitive) blankPreview();
             syncQuestionBadge();
             if (!wasOpen || !focusQuestion || !answerPrompt || sidebar.classList.contains('collapsed')) return;
@@ -1104,51 +1113,89 @@
             previewSensitive = false;
             downloadBtn.disabled = true;
             setPreviewContent(null);
-            hideImage();
+            hideMedia();
             previewTitle.textContent = '';
             previewMeta.textContent = '';
             previewBody.textContent = '';
         }
 
-        // The preview's image, for preview generation `gen`. The text stays
-        // hidden behind it while it loads, so a large image does not flash
-        // "Loading…" and then its bytes as text. `fallback` is the body's
-        // text (null for a binary file) should the browser refuse it: not
-        // decodable, or refused by the server (an <img> sees only an error).
-        // A reply for an older generation is dropped, like openPreview's.
-        let imageGen = 0;
-        let imageFallback = null;
-        function showImage(gen, src, alt, fallback) {
-            imageGen = gen;
-            imageFallback = fallback;
-            previewImage.alt = alt;
-            previewBody.textContent = 'Loading image…';
-            previewImage.src = src;
+        // What an archive holds, under the file's own meta line. Its own
+        // request, after the preview's: a big .tar.gz takes seconds to read
+        // through, and the preview's meta should not wait for it.
+        async function listArchive(gen, url, fileMeta) {
+            try {
+                const data = await getJson(url);
+                if (gen !== previewGen) return;
+                const listing = helpers.formatArchiveListing(data);
+                previewMeta.textContent = fileMeta + ' · ' + listing.meta;
+                previewBody.textContent = listing.text;
+            } catch (err) {
+                if (gen !== previewGen) return;
+                previewBody.textContent = '⚠️ ' + err.message;
+            }
         }
-        // Removing src stops a load still running, and leaves no protected
-        // image behind in the DOM once the preview is blanked.
-        function hideImage() {
-            imageGen = 0;
-            imageFallback = null;
-            previewImage.hidden = true;
-            previewImage.removeAttribute('src');
+
+        // The preview's image, audio or video (`kind`), for preview
+        // generation `gen`. The text stays in view until it is ready, so a
+        // large image does not flash its bytes as text, and is shown again
+        // should the browser refuse the file: not decodable, a codec it
+        // lacks, or refused by the server (a media element sees only an
+        // error). `fallback` is that text, null for a binary file. A reply
+        // for an older generation is dropped, like openPreview's.
+        let mediaGen = 0;
+        let mediaKind = null;
+        let mediaFallback = null;
+        function showMedia(gen, kind, src, label, fallback) {
+            mediaGen = gen;
+            mediaKind = kind;
+            mediaFallback = fallback;
+            const el = mediaElements[kind];
+            if (kind === 'image') el.alt = label;
+            else el.setAttribute('aria-label', label);
+            previewBody.textContent = kind === 'image' ? 'Loading image…' : 'Loading…';
+            el.src = src;
+        }
+        // Removing src stops a load still running and silences a player,
+        // and leaves no protected file behind in the DOM once the preview
+        // is blanked. load() makes a media element let go of its stream.
+        function hideMedia() {
+            mediaGen = 0;
+            mediaKind = null;
+            mediaFallback = null;
+            for (const el of Object.values(mediaElements)) {
+                el.hidden = true;
+                if (!el.hasAttribute('src')) continue;
+                if (el !== previewImage) el.pause();
+                el.removeAttribute('src');
+                if (el !== previewImage) el.load();
+            }
             previewImage.alt = '';
             previewBody.hidden = false;
         }
-        previewImage.addEventListener('load', () => {
-            if (imageGen !== previewGen) return;
+        function mediaReady(kind, details) {
+            if (mediaGen !== previewGen || mediaKind !== kind) return;
             previewBody.hidden = true;
-            previewImage.hidden = false;
-            if (previewImage.naturalWidth && previewImage.naturalHeight) {
-                previewMeta.textContent += ' · ' + previewImage.naturalWidth + ' × ' + previewImage.naturalHeight;
-            }
-        });
-        previewImage.addEventListener('error', () => {
-            if (imageGen !== previewGen) return;
-            const text = imageFallback;
-            hideImage();
-            previewBody.textContent = '(image could not be shown)' + (text === null ? '' : '\n\n' + text);
-        });
+            mediaElements[kind].hidden = false;
+            const extra = details.filter(Boolean).join(' · ');
+            if (extra) previewMeta.textContent += ' · ' + extra;
+        }
+        function mediaFailed(kind) {
+            if (mediaGen !== previewGen || mediaKind !== kind) return;
+            const text = mediaFallback;
+            hideMedia();
+            const what = kind === 'image' ? '(image could not be shown)' : '(this browser cannot play this file)';
+            previewBody.textContent = what + (text === null ? '' : '\n\n' + text);
+        }
+        const dimensions = (w, h) => (w && h ? w + ' × ' + h : '');
+        previewImage.addEventListener('load', () => mediaReady('image',
+            [dimensions(previewImage.naturalWidth, previewImage.naturalHeight)]));
+        previewAudio.addEventListener('loadedmetadata', () => mediaReady('audio',
+            [helpers.formatDuration(previewAudio.duration)]));
+        previewVideo.addEventListener('loadedmetadata', () => mediaReady('video',
+            [helpers.formatDuration(previewVideo.duration), dimensions(previewVideo.videoWidth, previewVideo.videoHeight)]));
+        for (const [kind, el] of Object.entries(mediaElements)) {
+            el.addEventListener('error', () => mediaFailed(kind));
+        }
 
         // Set when the sidebar opened on a question under the preview: the
         // element focus stayed on, for closePreview to give the question

@@ -1146,7 +1146,26 @@
             background-position: 0 0, 8px 8px;
         }
 
+        /* Audio and video (api/files/view, with byte ranges). */
+        #files-preview-audio {
+            width: 100%;
+            margin-bottom: 12px;
+        }
+
+        #files-preview-video {
+            display: block;
+            align-self: center;
+            max-width: 100%;
+            max-height: calc(90vh - 150px);
+            max-height: calc(90dvh - 150px);
+            margin-bottom: 12px;
+            background: #000;
+            border-radius: 4px;
+        }
+
         #files-preview-image[hidden],
+        #files-preview-audio[hidden],
+        #files-preview-video[hidden],
         #files-preview-body[hidden] {
             display: none;
         }
@@ -1329,6 +1348,8 @@
             <div id="files-preview-meta"></div>
             <pre id="files-preview-body"></pre>
             <img id="files-preview-image" alt="" hidden>
+            <audio id="files-preview-audio" controls preload="metadata" hidden></audio>
+            <video id="files-preview-video" controls playsinline preload="metadata" hidden></video>
             <div class="modal-buttons">
                 <button type="button" id="files-insert-btn" class="modal-btn modal-btn-primary" title="Type the path at the terminal prompt">Insert path</button>
                 <button type="button" id="files-download-btn" class="modal-btn modal-btn-secondary" title="Save this file to your device" disabled>Download</button>

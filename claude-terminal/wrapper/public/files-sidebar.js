@@ -87,26 +87,87 @@
         return url;
     }
 
-    // Extensions the preview shows as an image, and the most bytes it loads
-    // of one. The server's IMAGE_TYPES and MAX_VIEW_BYTES (files-download.js)
-    // decide; these only spare a request that would be refused, and
-    // test/files-sidebar.test.js holds them in step.
+    // Extensions the preview shows as an image, plays as audio or video, or
+    // lists as an archive, and the most bytes it loads of one image. The
+    // server (files-download.js, files-archive.js) decides; these only spare
+    // a request that would be refused, and test/files-view.test.js holds
+    // them in step.
     const IMAGE_EXTENSIONS = Object.freeze(['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'bmp', 'ico', 'svg']);
+    const AUDIO_EXTENSIONS = Object.freeze(['mp3', 'm4a', 'aac', 'ogg', 'oga', 'opus', 'wav', 'flac']);
+    const VIDEO_EXTENSIONS = Object.freeze(['mp4', 'm4v', 'webm', 'mov']);
     const MAX_VIEW_BYTES = 25 * 1024 * 1024;
+
+    /**
+     * How the preview shows a path, by its name: 'image', 'audio', 'video',
+     * 'archive' (zip, tar, tar.gz/tgz), or null for text.
+     */
+    function previewKind(p) {
+        const lower = String(p).toLowerCase();
+        if (/\.(zip|tar|tgz|tar\.gz)$/.test(lower)) return 'archive';
+        const match = /\.([a-z0-9]+)$/.exec(lower);
+        if (!match) return null;
+        if (IMAGE_EXTENSIONS.includes(match[1])) return 'image';
+        if (AUDIO_EXTENSIONS.includes(match[1])) return 'audio';
+        if (VIDEO_EXTENSIONS.includes(match[1])) return 'video';
+        return null;
+    }
 
     /** Whether the preview shows this path as an image, by its extension. */
     function isImagePath(p) {
-        const match = /\.([A-Za-z0-9]+)$/.exec(String(p));
-        return Boolean(match) && IMAGE_EXTENSIONS.includes(match[1].toLowerCase());
+        return previewKind(p) === 'image';
     }
 
     /**
-     * URL of an image for the preview's <img>: the file inline, with its
-     * image type. Relative and encoded like downloadUrl, and protected=1
-     * likewise only with `protectedOn`.
+     * URL of a file for the preview's <img>, <audio> or <video>: the file
+     * inline, with its type. Relative and encoded like downloadUrl, and
+     * protected=1 likewise only with `protectedOn`.
      */
     function viewUrl(p, { protectedOn = false, base = 'api/files' } = {}) {
         return base + '/view?path=' + encodeURIComponent(p) + (protectedOn ? '&protected=1' : '');
+    }
+
+    /** URL of an archive's listing, as viewUrl. */
+    function archiveUrl(p, { protectedOn = false, base = 'api/files' } = {}) {
+        return base + '/archive?path=' + encodeURIComponent(p) + (protectedOn ? '&protected=1' : '');
+    }
+
+    // A local date as "2026-11-29 16:49", the width a listing's column keeps.
+    function shortDate(ms) {
+        const d = new Date(ms);
+        const two = (n) => String(n).padStart(2, '0');
+        return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate())
+            + ' ' + two(d.getHours()) + ':' + two(d.getMinutes());
+    }
+
+    /**
+     * An /archive answer as the preview shows it: `meta`, a summary line, and
+     * `text`, one line per entry (size, date, name; a folder ends in '/', a
+     * link shows its target). Set as textContent, never as HTML.
+     */
+    function formatArchiveListing(data) {
+        const total = data.total === 1 ? '1 entry' : data.total + ' entries';
+        const meta = [data.format, total + (data.incomplete ? ' so far' : ''), formatSize(data.bytes) + ' unpacked'];
+        if (data.truncated) meta.push('listing the first ' + data.entries.length);
+        const lines = data.entries.map((e) => {
+            const size = e.type === 'file' ? formatSize(e.size) : '';
+            const date = typeof e.mtime === 'number' && e.mtime > 0 ? shortDate(e.mtime) : '';
+            let name = e.name + (e.type === 'dir' ? '/' : '');
+            if (e.type === 'link') name += ' → ' + e.target;
+            return size.padStart(10) + '  ' + date.padEnd(16) + '  ' + name;
+        });
+        if (data.incomplete) lines.push('', '(listing stopped early: the archive is too large to read through in time)');
+        if (!data.entries.length && !data.incomplete) lines.push('(empty archive)');
+        return { meta: meta.join(' · '), text: lines.join('\n') };
+    }
+
+    /** Seconds as "1:05" or "1:02:05", for a media file's length. */
+    function formatDuration(seconds) {
+        if (!Number.isFinite(seconds) || seconds < 0) return '';
+        const total = Math.round(seconds);
+        const h = Math.floor(total / 3600);
+        const m = Math.floor((total % 3600) / 60);
+        const sec = String(total % 60).padStart(2, '0');
+        return h ? h + ':' + String(m).padStart(2, '0') + ':' + sec : m + ':' + sec;
     }
 
     /**
@@ -334,10 +395,11 @@
 
     const api = {
         shellQuote, formatSize, formatAgo, clampWidth, relativeTo, downloadUrl, isImagePath, viewUrl,
+        previewKind, archiveUrl, formatArchiveListing, formatDuration,
         uploadUrl, uploadTarget, uploadDestination, uploadErrorText, displayName, uploadSummary, tabKeyTarget,
         isListing, unreadableNote,
         apiBase, browsesTree, uploadsAllowed, isSessions, shownSession, sessionLabel,
-        INBOX, DEFAULT_WIDTH, IMAGE_EXTENSIONS, MAX_VIEW_BYTES,
+        INBOX, DEFAULT_WIDTH, IMAGE_EXTENSIONS, AUDIO_EXTENSIONS, VIDEO_EXTENSIONS, MAX_VIEW_BYTES,
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     root.FilesSidebar = api;

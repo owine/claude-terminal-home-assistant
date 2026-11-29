@@ -2,8 +2,9 @@
 
 /**
  * Downloads for the Files sidebar: one file as an attachment, or a folder as
- * a zip streamed with yazl. Also the preview's images (/view): one file
- * inline, which is a download in all but its headers.
+ * a zip streamed with yazl. Also the preview's reads: /view, one image,
+ * audio or video file inline (a download in all but its headers, with byte
+ * ranges), and /archive, what a zip or tar holds (files-archive.js).
  *
  * A module of its own rather than more of files-api.js, which is the
  * read-only browser (list, preview, recent changes, the config check) and
@@ -33,6 +34,7 @@ const {
     RECENT_TIME_BUDGET_MS,
 } = require('./files-api');
 const { createCrossSiteGuard } = require('./http-guards');
+const { archiveFormat, listArchive } = require('./files-archive');
 
 // Uncompressed bytes one zip may hold. Fixed, not an option: it bounds how
 // long one download keeps a Raspberry Pi's CPU and disk busy. The recorder
@@ -129,7 +131,7 @@ const IDLE_MS = 60 * 1000;
 // must never be saved as an attachment.
 function dropAttachmentHeaders(res) {
     for (const header of ['Content-Disposition', 'Content-Type', 'Content-Length', 'X-Content-Type-Options',
-        'Content-Security-Policy', 'Cross-Origin-Resource-Policy']) {
+        'Content-Security-Policy', 'Cross-Origin-Resource-Policy', 'Accept-Ranges', 'Content-Range']) {
         res.removeHeader(header);
     }
 }
@@ -145,9 +147,9 @@ function dropAttachmentHeaders(res) {
  * response. A client that simply left (ERR_STREAM_PREMATURE_CLOSE) is not
  * logged, one cut off for stalling is logged once as such, and any other
  * failure as an abort, with `label` JSON-quoted so a name cannot forge a
- * line.
+ * line. `logStall` false leaves the stall unlogged too.
  */
-function streamBody(res, { makeSource, through = [], release, label = 'download', log = console.error, idleMs = IDLE_MS }) {
+function streamBody(res, { makeSource, through = [], release, label = 'download', log = console.error, idleMs = IDLE_MS, logStall = true }) {
     let source = null;
     let stalled = false;
     try {
@@ -163,6 +165,9 @@ function streamBody(res, { makeSource, through = [], release, label = 'download'
         pipeline(source, ...through, res, (err) => {
             release();
             if (stalled) {
+                // A paused <video> stops reading, and resumes with a new
+                // Range request: for /view a stall is routine, not news.
+                if (!logStall) return;
                 // One quiet line, so a proxy that stops reading (ingress)
                 // can be told apart from a user who cancelled.
                 log(`Download of ${JSON.stringify(label)} cut off: client stalled for ${idleMs} ms`);
@@ -179,20 +184,64 @@ function streamBody(res, { makeSource, through = [], release, label = 'download'
 }
 
 /**
- * Send an opened file ({ handle, stat }) on streamBody, with the headers
- * `setHeaders(res)` sets. Shared by the attachment and the inline image, so
- * they cannot differ in cleanup or in how a file that changes is handled.
+ * The one byte range a Range header asks for, against a file of `size`
+ * bytes: { start, end } (inclusive), 'unsatisfiable', or null to send the
+ * whole file. Only a single "bytes=" range is honoured; several ranges, or
+ * anything malformed, is answered with the whole file, which RFC 9110 allows
+ * a server to do. Media elements ask for one range at a time.
  */
-function sendOpened({ handle, stat, name }, req, res, setHeaders, { log = console.error, idleMs = IDLE_MS } = {}) {
+function parseRange(header, size) {
+    if (typeof header !== 'string') return null;
+    const match = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
+    if (!match || (match[1] === '' && match[2] === '')) return null;
+    if (match[1] === '') {
+        const suffix = Number(match[2]);
+        if (suffix === 0 || size === 0) return 'unsatisfiable';
+        return { start: Math.max(size - suffix, 0), end: size - 1 };
+    }
+    const start = Number(match[1]);
+    if (start >= size) return 'unsatisfiable';
+    const end = match[2] === '' ? size - 1 : Math.min(Number(match[2]), size - 1);
+    if (end < start) return null;
+    return { start, end };
+}
+
+/**
+ * Send an opened file ({ handle, stat }) on streamBody, with the headers
+ * `setHeaders(res)` sets. Shared by the attachment and the inline view, so
+ * they cannot differ in cleanup or in how a file that changes is handled.
+ *
+ * `ranges` honours a Range header (parseRange) with a 206, or a 416 for one
+ * past the end; media elements need it to seek, and Safari will not play
+ * audio or video without it. An If-Range cannot be checked (nothing is sent
+ * to validate it against), so a request carrying one gets the whole file.
+ */
+function sendOpened({ handle, stat, name }, req, res, setHeaders, {
+    log = console.error, idleMs = IDLE_MS, ranges = false, logStall = true,
+} = {}) {
     const release = () => { handle.close().catch(() => {}); };
+    let start = 0;
+    let end = stat.size - 1;
     try {
         if (res.destroyed || res.writableEnded) {
             release();
             return;
         }
-        res.status(200);
+        const range = ranges && !req.get('if-range') ? parseRange(req.get('range'), stat.size) : null;
+        if (range === 'unsatisfiable') {
+            release();
+            res.status(416).set('Content-Range', `bytes */${stat.size}`).json({ error: 'Range not satisfiable' });
+            return;
+        }
         setHeaders(res);
-        res.set('Content-Length', String(stat.size));
+        if (ranges) res.set('Accept-Ranges', 'bytes');
+        if (range) {
+            ({ start, end } = range);
+            res.status(206).set('Content-Range', `bytes ${start}-${end}/${stat.size}`);
+        } else {
+            res.status(200);
+        }
+        res.set('Content-Length', String(end - start + 1));
     } catch (err) {
         release();
         dropAttachmentHeaders(res);
@@ -207,12 +256,13 @@ function sendOpened({ handle, stat, name }, req, res, setHeaders, { log = consol
     // Exactly the bytes Content-Length announced: a file that grows meanwhile
     // is cut at it (end), one that shrinks fails (exactSize).
     streamBody(res, {
-        makeSource: () => handle.createReadStream({ start: 0, end: stat.size - 1 }),
-        through: [exactSize(stat.size)],
+        makeSource: () => handle.createReadStream({ start, end }),
+        through: [exactSize(end - start + 1)],
         release,
         label: name,
         log,
         idleMs,
+        logStall,
     });
 }
 
@@ -234,7 +284,7 @@ function sendAttachment(opened, req, res, options = {}) {
 // Image formats the preview shows, by extension: the ones every browser the
 // app supports decodes in an <img>. HEIC and TIFF are left out (Safari only),
 // and so download as before. Mirrored by IMAGE_EXTENSIONS in
-// public/files-sidebar.js, which test/files-sidebar.test.js holds in step.
+// public/files-sidebar.js, which test/files-view.test.js holds in step.
 const IMAGE_TYPES = Object.freeze({
     png: 'image/png',
     jpg: 'image/jpeg',
@@ -246,27 +296,53 @@ const IMAGE_TYPES = Object.freeze({
     ico: 'image/x-icon',
     svg: 'image/svg+xml',
 });
+// Audio and video the preview plays in <audio> / <video>. Whether a given
+// file plays is the browser's call (codecs inside the container); one it
+// cannot play falls back to a message. Mirrored by AUDIO_EXTENSIONS and
+// VIDEO_EXTENSIONS in public/files-sidebar.js.
+const AUDIO_TYPES = Object.freeze({
+    mp3: 'audio/mpeg',
+    m4a: 'audio/mp4',
+    aac: 'audio/aac',
+    ogg: 'audio/ogg',
+    oga: 'audio/ogg',
+    opus: 'audio/ogg',
+    wav: 'audio/wav',
+    flac: 'audio/flac',
+});
+const VIDEO_TYPES = Object.freeze({
+    mp4: 'video/mp4',
+    m4v: 'video/mp4',
+    webm: 'video/webm',
+    mov: 'video/quicktime',
+});
+const VIEW_TYPES = Object.freeze({ ...IMAGE_TYPES, ...AUDIO_TYPES, ...VIDEO_TYPES });
 // Bytes of one image the preview loads. Bigger ones are offered as a
-// download only: decoding a camera snapshot archive's 100 MB panorama would
-// cost a phone more than a look is worth. Mirrored in files-sidebar.js.
+// download only: decoding a 100 MB panorama would cost a phone more than a
+// look is worth. Audio and video have no cap: they stream, a range at a
+// time. Mirrored in files-sidebar.js.
 const MAX_VIEW_BYTES = 25 * 1024 * 1024;
 
-/** The image type a name's extension says, or null. */
-function imageType(name) {
+const extensionOf = (name) => {
     const match = /\.([a-z0-9]+)$/i.exec(String(name));
-    return match ? IMAGE_TYPES[match[1].toLowerCase()] || null : null;
-}
+    return match ? match[1].toLowerCase() : null;
+};
+/** The image type a name's extension says, or null. */
+const imageType = (name) => IMAGE_TYPES[extensionOf(name)] || null;
+/** The type /view serves a name as (image, audio or video), or null. */
+const viewType = (name) => VIEW_TYPES[extensionOf(name)] || null;
 
 /**
- * Send an opened image inline, for the preview's <img>. Its type comes from
- * the name, never from sniffing (nosniff), so a file named .png is decoded
- * as a PNG or not at all. The CSP's sandbox and default-src 'none' matter
- * for SVG: shown in an <img> it runs no script anyway, but the same URL
- * opened on its own (a new tab) would otherwise be a same-origin document
- * whose script could drive the terminal. Under the sandbox it has an opaque
- * origin, and no script runs at all.
+ * Send an opened image, audio or video file inline, for the preview. Its
+ * type comes from the name, never from sniffing (nosniff), so a file named
+ * .png is decoded as a PNG or not at all. Ranges are honoured (sendOpened),
+ * and a stalled transfer, which is what a paused video is, goes unlogged.
+ * The CSP's sandbox and default-src 'none' matter for SVG: shown in an <img>
+ * it runs no script anyway, but the same URL opened on its own (a new tab)
+ * would otherwise be a same-origin document whose script could drive the
+ * terminal. Under the sandbox it has an opaque origin, and no script runs.
  */
-function sendInlineImage(opened, req, res, options = {}) {
+function sendInline(opened, req, res, options = {}) {
     sendOpened(opened, req, res, (r) => {
         r.set({
             'Content-Type': opened.type,
@@ -275,7 +351,7 @@ function sendInlineImage(opened, req, res, options = {}) {
             'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox",
             'Cross-Origin-Resource-Policy': 'same-origin',
         });
-    }, options);
+    }, { ...options, ranges: true, logStall: false });
 }
 
 /**
@@ -609,7 +685,7 @@ function createDownloads({
     return {
         openForDownload,
         sendFile: (opened, req, res, log) => sendAttachment(opened, req, res, { log, idleMs }),
-        sendImage: (opened, req, res, log) => sendInlineImage(opened, req, res, { log, idleMs }),
+        sendInline: (opened, req, res, log) => sendInline(opened, req, res, { log, idleMs }),
         planZip,
         sendZip,
     };
@@ -624,7 +700,8 @@ function createDownloads({
  * anything else, so another site cannot start one either (http-guards.js,
  * createCrossSiteGuard). Every failure before the first byte is a JSON
  * error; after it, the response is aborted and logged. /view is the same
- * single-file read under the same guards, answered inline as an image.
+ * single-file read under the same guards, answered inline; /archive opens
+ * the file the same way and answers with its listing.
  *
  * At most `zipSlots.max` zips run at once (across every router sharing
  * `zipSlots`), counted from the request until the
@@ -644,6 +721,8 @@ function createDownloadRouter({
     // Passed in to share one budget across routers; its own max wins over
     // maxZips then. The default keeps a router on its own budget, as before.
     zipSlots = createZipSlots(maxZips),
+    // Test seam: listArchive's bounds (maxEntries, timeBudgetMs, ...).
+    archiveLimits = {},
     log = console.error,
 }) {
     const router = express.Router();
@@ -661,26 +740,54 @@ function createDownloadRouter({
         downloads.sendFile(opened, req, res, log);
     });
 
-    // An image, inline, for the preview (sendInlineImage). Its type is
-    // checked by the requested name before anything is opened, and its size
-    // once it is: neither refusal holds a descriptor.
+    // An image, audio or video file, inline, for the preview (sendInline).
+    // Its type is checked by the requested name before anything is opened,
+    // and an image's size once it is: neither refusal holds a descriptor.
     router.get('/view', sameSite, fileLimiter, async (req, res) => {
         res.set('Cache-Control', 'no-store');
+        const type = viewType(req.query.path);
         let opened;
         try {
-            if (typeof req.query.path !== 'string' || !imageType(req.query.path)) {
-                throw new FilesError(415, 'Not an image the preview can show');
+            if (typeof req.query.path !== 'string' || !type) {
+                throw new FilesError(415, 'Not a file the preview can show');
             }
             opened = await downloads.openForDownload(req.query.path, { allowSensitive: allowsProtected(req) });
         } catch (err) {
             return sendError(res, err, log);
         }
-        if (opened.stat.size > MAX_VIEW_BYTES) {
+        if (imageType(req.query.path) && opened.stat.size > MAX_VIEW_BYTES) {
             await opened.handle.close().catch(() => {});
             return sendError(res, new FilesError(413,
                 `Too large to preview (${formatSize(opened.stat.size)}, the limit is ${formatSize(MAX_VIEW_BYTES)}). Download it instead.`), log);
         }
-        downloads.sendImage({ ...opened, type: imageType(req.query.path) }, req, res, log);
+        downloads.sendInline({ ...opened, type }, req, res, log);
+    });
+
+    // What a zip, tar or tar.gz holds, as JSON (files-archive.js). Takes a
+    // zip slot: inflating a big .tar.gz to find its headers costs a Pi's CPU
+    // like building a zip does, and shares that budget.
+    router.get('/archive', sameSite, fileLimiter, async (req, res) => {
+        res.set('Cache-Control', 'no-store');
+        const format = typeof req.query.path === 'string' ? archiveFormat(req.query.path) : null;
+        if (!format) return sendError(res, new FilesError(415, 'Not an archive the preview can list'), log);
+        if (!zipSlots.tryTake()) {
+            return res.status(429).json({
+                error: `${zipSlots.max} archives are already being read or zipped. Try again when one has finished.`,
+            });
+        }
+        let gone = false;
+        res.on('close', () => { gone = true; });
+        let opened = null;
+        try {
+            opened = await downloads.openForDownload(req.query.path, { allowSensitive: allowsProtected(req) });
+            const listing = await listArchive(opened.handle, opened.stat.size, format, { isAborted: () => gone, ...archiveLimits });
+            if (!gone) res.json(listing);
+        } catch (err) {
+            if (!gone) sendError(res, err, log);
+        } finally {
+            if (opened) await opened.handle.close().catch(() => {});
+            zipSlots.release();
+        }
     });
 
     // protected=1 is not read here: zips never hold protected files.
@@ -729,10 +836,14 @@ module.exports = {
     createDownloadRouter,
     createZipSlots,
     sendAttachment,
-    sendInlineImage,
+    sendInline,
+    parseRange,
     imageType,
+    viewType,
     streamBody,
     IMAGE_TYPES,
+    AUDIO_TYPES,
+    VIDEO_TYPES,
     MAX_VIEW_BYTES,
     MAX_ZIP_BYTES,
     MAX_CONCURRENT_ZIPS,

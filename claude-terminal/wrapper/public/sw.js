@@ -62,7 +62,9 @@ self.addEventListener('fetch', (event) => {
     // for as long as the folder takes to deflate, nothing in one is
     // cacheable, and offline the navigation branch below would hand
     // the browser offline.html to save under the download's name. The
-    // preview's images (view) are file reads too, and no-store.
+    // preview's view reads are file reads too, no-store, and for audio and
+    // video a run of Range requests that Safari will not play through a
+    // service worker.
     if (/\/api\/(files|scratchpad\/[^/]+)\/(download(-zip)?|view)$/.test(new URL(event.request.url).pathname)) return;
 
     // Navigations: network, else the offline page - never a cached page.
