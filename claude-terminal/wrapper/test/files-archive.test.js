@@ -2,8 +2,8 @@
 
 // Archive listings for the Files preview (files-archive.js, GET /archive):
 // zip through yauzl, tar and tar.gz through the built-in header walker.
-// Real archives come from GNU tar and yazl, in each of tar's header formats
-// (gnu long names, pax, ustar prefixes); damaged and hostile ones are built
+// Real archives come from the system tar and yazl, in each of tar's header
+// formats (gnu long names, pax, ustar prefixes); damaged and hostile ones are built
 // by hand. Also the route's guards, bounds and cleanup, and the browser's
 // formatting of a listing. Fixture: files-download-fixture.js.
 
@@ -44,14 +44,18 @@ fs.linkSync(path.join(src, 'dir', 'a.yaml'), path.join(src, 'dir', 'hard.yaml'))
 const archives = path.join(root, 'archives');
 fs.mkdirSync(archives, { recursive: true });
 const DEEP = `dir/${'deep/'.repeat(25)}leaf.txt`;
+// The GNU format (././@LongLink records) is "gnu" to GNU tar (CI, Linux) and
+// "gnutar" to bsdtar (macOS's tar); either writes the same headers.
+const GNU = /GNU tar/.test(execFileSync('tar', ['--version'], { encoding: 'utf8' }))
+    ? '--format=gnu' : '--format=gnutar';
 function tar(name, flags, members = ['dir']) {
     execFileSync('tar', [...flags, '-cf', path.join(archives, name), '-C', src, ...members]);
 }
-tar('gnu.tar', ['--format=gnu']);
+tar('gnu.tar', [GNU]);
 tar('pax.tar', ['--format=pax']);
 // ustar has no long names, only a 155-byte prefix: DEEP fits it, LONG would not.
 tar('ustar.tar', ['--format=ustar'], [DEEP]);
-tar('gnu.tar.gz', ['--format=gnu', '-z']);
+tar('gnu.tar.gz', [GNU, '-z']);
 tar('pax.tgz', ['--format=pax', '-z']);
 fs.copyFileSync(path.join(archives, 'gnu.tar'), path.join(archives, 'plain-named.tar.gz'));
 
@@ -476,9 +480,9 @@ fs.mkdirSync(path.join(backupSrc, 'folder'));
 const backupReady = (async () => {
     const buffer = await zip('inner.zip', (z) => z.addBuffer(Buffer.from('hi'), 'readme.txt'));
     fs.writeFileSync(path.join(backupSrc, 'addon.zip'), buffer);
-    execFileSync('tar', ['--format=gnu', '-cf', path.join(archives, 'backup.tar'), '-C', backupSrc,
+    execFileSync('tar', [GNU, '-cf', path.join(archives, 'backup.tar'), '-C', backupSrc,
         'backup.json', 'homeassistant.tar.gz', 'addon.zip', 'folder']);
-    execFileSync('tar', ['--format=gnu', '-czf', path.join(archives, 'backup-gz.tar.gz'), '-C', backupSrc, 'homeassistant.tar.gz']);
+    execFileSync('tar', [GNU, '-czf', path.join(archives, 'backup-gz.tar.gz'), '-C', backupSrc, 'homeassistant.tar.gz']);
 })();
 
 async function nested(name, entry, options) {
@@ -517,7 +521,7 @@ test('nested: a missing entry is 404; a folder 422; a non-archive 415; a compres
     }
     // A folder entry named like an archive.
     fs.mkdirSync(path.join(backupSrc, 'dir.tar'));
-    execFileSync('tar', ['--format=gnu', '-cf', path.join(archives, 'dirnamed.tar'), '-C', backupSrc, 'dir.tar']);
+    execFileSync('tar', [GNU, '-cf', path.join(archives, 'dirnamed.tar'), '-C', backupSrc, 'dir.tar']);
     await assert.rejects(nested('dirnamed.tar', 'dir.tar'), (err) => err.status === 422 && /not a file/.test(err.message));
 });
 
