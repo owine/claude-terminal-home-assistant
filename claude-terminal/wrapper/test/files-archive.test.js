@@ -14,7 +14,10 @@ const path = require('node:path');
 const zlib = require('node:zlib');
 const { execFileSync } = require('node:child_process');
 const yazl = require('yazl');
-const { listArchive, archiveFormat, parsePax, MAX_META_BYTES } = require('../files-archive.js');
+const {
+    listArchive, listNestedArchive, findTarEntry, sliceHandle, archiveFormat, parsePax, MAX_META_BYTES, ZIP_EXTENSIONS,
+} = require('../files-archive.js');
+const { createFilesApi } = require('../files-api.js');
 const { createZipSlots } = require('../files-download.js');
 const helpers = require('../public/files-sidebar.js');
 const { root, withServer, q, openFds } = require('./files-download-fixture.js');
@@ -94,6 +97,7 @@ function assertTarOfDir(listing) {
     assert.strictEqual(listing.total, listing.entries.length);
     assert.strictEqual(listing.truncated, false);
     assert.strictEqual(listing.incomplete, false);
+    assert.strictEqual(listing.unterminated, false);
 }
 
 test('tar: GNU, pax and ustar headers all list the same tree', async () => {
@@ -163,7 +167,10 @@ const writeTar = (name, ...parts) => fs.writeFileSync(path.join(archives, name),
 
 test('tar: an archive without its end blocks lists what it has', async () => {
     writeTar('no-end.tar', header('x.txt', { size: 3 }), pad(Buffer.from('abc')));
-    assert.deepStrictEqual((await list('no-end.tar')).entries.map((e) => e.name), ['x.txt']);
+    const listing = await list('no-end.tar');
+    assert.deepStrictEqual(listing.entries.map((e) => e.name), ['x.txt']);
+    assert.strictEqual(listing.unterminated, true, 'flagged as possibly cut short');
+    assert.match(helpers.formatArchiveListing(listing).text, /may be cut short/);
 });
 
 test('tar: anything that is not one, or is cut short, is a 422 naming why', async () => {
@@ -387,4 +394,267 @@ test('formatDuration: m:ss, h:mm:ss, and nothing for an unknown length', () => {
     assert.strictEqual(helpers.formatDuration(3725), '1:02:05');
     assert.strictEqual(helpers.formatDuration(Infinity), '');
     assert.strictEqual(helpers.formatDuration(NaN), '');
+});
+
+// --- more formats: zip under other names, Zstandard and Brotli tars ---
+
+test('zip under other names: a wheel, a jar, a docx all list as zip', async () => {
+    for (const name of ['pkg-1.0-py3-none-any.whl', 'app.jar', 'letter.DOCX']) {
+        await zip(name, (z) => z.addBuffer(Buffer.from('x'), 'META-INF/MANIFEST.MF'));
+        const listing = await list(name);
+        assert.strictEqual(listing.format, 'zip', name);
+        assert.deepStrictEqual(listing.entries.map((e) => e.name), ['META-INF/MANIFEST.MF'], name);
+    }
+});
+
+test('tar.zst, .tzst and tar.br are decompressed and listed', async () => {
+    const plain = fs.readFileSync(path.join(archives, 'gnu.tar'));
+    fs.writeFileSync(path.join(archives, 'a.tar.zst'), zlib.zstdCompressSync(plain));
+    fs.writeFileSync(path.join(archives, 'a.tzst'), zlib.zstdCompressSync(plain));
+    fs.writeFileSync(path.join(archives, 'a.tar.br'), zlib.brotliCompressSync(plain));
+    for (const [name, format] of [['a.tar.zst', 'tar.zst'], ['a.tzst', 'tar.zst'], ['a.tar.br', 'tar.br']]) {
+        const listing = await list(name);
+        assert.strictEqual(listing.format, format, name);
+        assertTarOfDir(listing);
+    }
+});
+
+test('compression is read from the bytes: a gzipped tar named .tar lists as tar.gz', async () => {
+    fs.copyFileSync(path.join(archives, 'gnu.tar.gz'), path.join(archives, 'misnamed.tar'));
+    const listing = await list('misnamed.tar');
+    assert.strictEqual(listing.format, 'tar.gz');
+    assertTarOfDir(listing);
+});
+
+test('a damaged Zstandard or Brotli stream is a 422', async () => {
+    const zst = zlib.zstdCompressSync(fs.readFileSync(path.join(archives, 'gnu.tar')));
+    fs.writeFileSync(path.join(archives, 'bad.tar.zst'), zst.subarray(0, 20));
+    fs.writeFileSync(path.join(archives, 'bad.tar.br'), Buffer.from('definitely not brotli at all, no'));
+    const expected = {
+        // Node's Zstandard decoder ends quietly on a cut stream: the walk
+        // finds no output at all, and says so.
+        'bad.tar.zst': /unpacks to nothing/,
+        'bad.tar.br': /Damaged Brotli stream/,
+    };
+    for (const [name, message] of Object.entries(expected)) {
+        await assert.rejects(list(name), (err) => {
+            assert.strictEqual(err.status, 422, `${name}: ${err.message}`);
+            assert.match(err.message, message, name);
+            return true;
+        });
+    }
+});
+
+test('a Zstandard tar cut after some output is not passed off as whole', async () => {
+    // Two files: the second's data is incompressible, so a cut inside the
+    // compressed stream lands inside it.
+    const parts = [header('first.txt', { size: 3 }), pad(Buffer.from('abc'))];
+    const noise = require('node:crypto').randomBytes(200000);
+    parts.push(header('noise.bin', { size: noise.length }), pad(noise), END);
+    const zst = zlib.zstdCompressSync(Buffer.concat(parts));
+    fs.writeFileSync(path.join(archives, 'cut.tar.zst'), zst.subarray(0, Math.floor(zst.length / 2)));
+    await assert.rejects(list('cut.tar.zst'), (err) => err.status === 422 && /ends inside an entry/.test(err.message));
+});
+
+test('a .tar.gz that is neither compressed nor a tar says it may be an encrypted backup', async () => {
+    fs.writeFileSync(path.join(archives, 'secret.tar.gz'), Buffer.alloc(4096, 0xa5));
+    await assert.rejects(list('secret.tar.gz'), (err) => err.status === 422 && /password-protected backup/.test(err.message));
+    // A plain .tar keeps the plain message.
+    await assert.rejects(list('text.tar'), (err) => err.status === 422 && /no tar header at the start/.test(err.message));
+});
+
+// --- one level down: an archive stored in a plain tar ---
+
+const backupSrc = path.join(root, '..', 'backup-src');
+fs.mkdirSync(backupSrc, { recursive: true });
+fs.copyFileSync(path.join(archives, 'gnu.tar.gz'), path.join(backupSrc, 'homeassistant.tar.gz'));
+fs.writeFileSync(path.join(backupSrc, 'backup.json'), '{"slug": "x"}');
+fs.mkdirSync(path.join(backupSrc, 'folder'));
+const backupReady = (async () => {
+    const buffer = await zip('inner.zip', (z) => z.addBuffer(Buffer.from('hi'), 'readme.txt'));
+    fs.writeFileSync(path.join(backupSrc, 'addon.zip'), buffer);
+    execFileSync('tar', ['--format=gnu', '-cf', path.join(archives, 'backup.tar'), '-C', backupSrc,
+        'backup.json', 'homeassistant.tar.gz', 'addon.zip', 'folder']);
+    execFileSync('tar', ['--format=gnu', '-czf', path.join(archives, 'backup-gz.tar.gz'), '-C', backupSrc, 'homeassistant.tar.gz']);
+})();
+
+async function nested(name, entry, options) {
+    await backupReady;
+    const handle = await fs.promises.open(path.join(archives, name), 'r');
+    try {
+        const { size } = await handle.stat();
+        return await listNestedArchive(handle, size, entry, options);
+    } finally {
+        await handle.close();
+    }
+}
+
+test('nested: a .tar.gz and a .zip inside a plain tar are listed in place', async () => {
+    const inner = await nested('backup.tar', 'homeassistant.tar.gz');
+    assert.strictEqual(inner.format, 'tar.gz');
+    assertTarOfDir(inner);
+    const zipInside = await nested('backup.tar', 'addon.zip');
+    assert.strictEqual(zipInside.format, 'zip');
+    assert.deepStrictEqual(zipInside.entries.map((e) => e.name), ['readme.txt']);
+});
+
+test('nested: a missing entry is 404; a folder 422; a non-archive 415; a compressed outer 422', async () => {
+    const cases = [
+        ['backup.tar', 'nope.tar.gz', 404, /No such entry/],
+        ['backup.tar', 'folder.tar', 404, /No such entry/],
+        ['backup.tar', 'backup.json', 415, /not an archive/],
+        ['backup-gz.tar.gz', 'homeassistant.tar.gz', 422, /only inside a plain \.tar/],
+    ];
+    for (const [outer, entry, status, message] of cases) {
+        await assert.rejects(nested(outer, entry), (err) => {
+            assert.strictEqual(err.status, status, `${outer} ${entry}: ${err.message}`);
+            assert.match(err.message, message);
+            return true;
+        });
+    }
+    // A folder entry named like an archive.
+    fs.mkdirSync(path.join(backupSrc, 'dir.tar'));
+    execFileSync('tar', ['--format=gnu', '-cf', path.join(archives, 'dirnamed.tar'), '-C', backupSrc, 'dir.tar']);
+    await assert.rejects(nested('dirnamed.tar', 'dir.tar'), (err) => err.status === 422 && /not a file/.test(err.message));
+});
+
+test('nested: the search is bounded like a listing', async () => {
+    await assert.rejects(nested('backup.tar', 'addon.zip', { maxHeaders: 1 }),
+        (err) => err.status === 422 && /too large to search/.test(err.message));
+});
+
+test('findTarEntry: the offset and size of the data, which reads back as the file', async () => {
+    await backupReady;
+    const handle = await fs.promises.open(path.join(archives, 'backup.tar'), 'r');
+    try {
+        const { size } = await handle.stat();
+        const found = await findTarEntry(handle, size, 'backup.json');
+        const buffer = Buffer.alloc(found.size);
+        await handle.read(buffer, 0, found.size, found.offset);
+        assert.strictEqual(buffer.toString(), '{"slug": "x"}');
+    } finally {
+        await handle.close();
+    }
+});
+
+test('sliceHandle: reads stop at the window, offsets are relative to it', async () => {
+    const file = path.join(archives, 'digits.bin');
+    fs.writeFileSync(file, '0123456789');
+    const handle = await fs.promises.open(file, 'r');
+    try {
+        const slice = sliceHandle(handle, 3, 4);   // "3456"
+        const buffer = Buffer.alloc(10);
+        assert.strictEqual((await slice.read(buffer, 0, 10, 0)).bytesRead, 4);
+        assert.strictEqual(buffer.subarray(0, 4).toString(), '3456');
+        assert.strictEqual((await slice.read(buffer, 0, 10, 3)).bytesRead, 1);
+        assert.strictEqual((await slice.read(buffer, 0, 10, 4)).bytesRead, 0);
+        const chunks = [];
+        for await (const chunk of slice.createReadStream({ autoClose: false })) chunks.push(chunk);
+        assert.strictEqual(Buffer.concat(chunks).toString(), '3456');
+        assert.throws(() => slice.createReadStream(), /never closes/);
+        const empty = [];
+        for await (const chunk of sliceHandle(handle, 3, 0).createReadStream({ autoClose: false })) empty.push(chunk);
+        assert.deepStrictEqual(empty, []);
+    } finally {
+        await handle.close();
+    }
+});
+
+test('archive route: entry= lists the archive inside; a bad entry is a 400', async () => {
+    await backupReady;
+    await withServer({}, async (url) => {
+        let res = await fetch(`${url}/archive?path=${q('archives/backup.tar')}&entry=${q('homeassistant.tar.gz')}`);
+        assert.strictEqual(res.status, 200);
+        assertTarOfDir(await res.json());
+        for (const bad of ['', 'x'.repeat(4097)]) {
+            res = await fetch(`${url}/archive?path=${q('archives/backup.tar')}&entry=${q(bad)}`);
+            assert.strictEqual(res.status, 400, `length ${bad.length}`);
+            await res.arrayBuffer();
+        }
+        res = await fetch(`${url}/archive?path=${q('archives/backup.tar')}&entry=a&entry=b`);
+        assert.strictEqual(res.status, 400);
+        await res.arrayBuffer();
+    });
+});
+
+test('opensInPlace: archives in a plain tar, at the top level only', () => {
+    const file = (name) => ({ name, type: 'file', size: 1, mtime: null });
+    const tarListing = { format: 'tar' };
+    assert.strictEqual(helpers.opensInPlace(tarListing, file('homeassistant.tar.gz')), true);
+    assert.strictEqual(helpers.opensInPlace(tarListing, file('addon.zip')), true);
+    assert.strictEqual(helpers.opensInPlace(tarListing, file('backup.json')), false);
+    assert.strictEqual(helpers.opensInPlace(tarListing, { name: 'x.tar', type: 'dir' }), false);
+    assert.strictEqual(helpers.opensInPlace(tarListing, file('x.tar.gz'), true), false);
+    for (const format of ['tar.gz', 'zip', 'tar.zst']) {
+        assert.strictEqual(helpers.opensInPlace({ format }, file('x.tar.gz')), false, format);
+    }
+    const { rows } = helpers.formatArchiveListing({
+        format: 'tar', total: 2, bytes: 2, entries: [file('a.tar.gz'), file('b.txt')],
+    });
+    assert.deepStrictEqual(rows.map((r) => r.open), ['a.tar.gz', null]);
+});
+
+test('archiveFormat and previewKind agree on the zip family and compressed tars', () => {
+    assert.deepStrictEqual([...helpers.ZIP_EXTENSIONS].sort(), [...ZIP_EXTENSIONS].sort());
+    for (const name of ['a.whl', 'b.EPUB', 'c.tar.zst', 'd.tzst', 'e.tar.br', 'f.odt']) {
+        assert.ok(archiveFormat(name), name);
+        assert.strictEqual(helpers.previewKind(name), 'archive', name);
+    }
+    for (const name of ['a.zst', 'a.br', 'a.tar.bz2', 'a.whl.txt']) {
+        assert.strictEqual(archiveFormat(name), null, name);
+        assert.notStrictEqual(helpers.previewKind(name), 'archive', name);
+    }
+});
+
+// --- a single gzipped file, shown unpacked in the text preview ---
+
+const gzApi = createFilesApi({ root });
+const gz = (rel, data, options) => fs.writeFileSync(path.join(root, rel), zlib.gzipSync(data, options));
+
+test('gz preview: the unpacked text, its original name and size', async () => {
+    const text = 'line one\nline two\n';
+    // gzipSync writes no name; build one with FNAME set by hand.
+    const body = zlib.gzipSync(text);
+    const named = Buffer.concat([body.subarray(0, 3), Buffer.from([body[3] | 0x08]), body.subarray(4, 10),
+        Buffer.from('home-assistant.log\0', 'latin1'), body.subarray(10)]);
+    fs.writeFileSync(path.join(root, 'home-assistant.log.1.gz'), named);
+    const data = await gzApi.preview('home-assistant.log.1.gz');
+    assert.strictEqual(data.binary, false);
+    assert.strictEqual(data.content, text);
+    assert.strictEqual(data.truncated, false);
+    assert.deepStrictEqual(data.gzip, { name: 'home-assistant.log', unpacked: Buffer.byteLength(text), damaged: false });
+    assert.strictEqual(data.size, named.length);
+    assert.strictEqual(helpers.gzipNote(data.gzip), 'gzip of home-assistant.log · unpacks to 18 B');
+});
+
+test('gz preview: a bomb is cut at the preview limit, read no further', async () => {
+    gz('bomb.txt.gz', Buffer.alloc(64 * 1024 * 1024, 'a'));   // 64 MB of 'a', ~64 KB packed
+    const started = performance.now();
+    const data = await gzApi.preview('bomb.txt.gz');
+    assert.strictEqual(data.truncated, true);
+    assert.strictEqual(data.content.length, data.limit);
+    assert.strictEqual(data.gzip.unpacked, 64 * 1024 * 1024);
+    assert.ok(performance.now() - started < 2000, 'inflated more than it needed');
+});
+
+test('gz preview: binary inside is binary; damage after some output shows that output', async () => {
+    gz('blob.bin.gz', Buffer.from([0, 1, 2, 3, 0, 0, 255]));
+    assert.strictEqual((await gzApi.preview('blob.bin.gz')).binary, true);
+    const whole = zlib.gzipSync(Buffer.from('x'.repeat(200000) + 'END'));
+    fs.writeFileSync(path.join(root, 'cut.log.gz'), whole.subarray(0, Math.floor(whole.length / 2)));
+    const cut = await gzApi.preview('cut.log.gz');
+    assert.strictEqual(cut.gzip.damaged, true);
+    assert.ok(cut.content.length > 0 && !cut.content.includes('END'));
+    assert.match(helpers.gzipNote(cut.gzip), /damaged/);
+});
+
+test('gz preview: not really gzip, or a .tar.gz, is previewed as the raw file', async () => {
+    fs.writeFileSync(path.join(root, 'fake.gz'), 'plain text after all\n');
+    const fake = await gzApi.preview('fake.gz');
+    assert.strictEqual(fake.content, 'plain text after all\n');
+    assert.strictEqual(fake.gzip, undefined);
+    fs.copyFileSync(path.join(archives, 'gnu.tar.gz'), path.join(root, 'x.tar.gz'));
+    const tarGz = await gzApi.preview('x.tar.gz');
+    assert.strictEqual(tarGz.gzip, undefined);
+    assert.strictEqual(tarGz.binary, true);
 });

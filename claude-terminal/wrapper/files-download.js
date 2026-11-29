@@ -34,7 +34,7 @@ const {
     RECENT_TIME_BUDGET_MS,
 } = require('./files-api');
 const { createCrossSiteGuard } = require('./http-guards');
-const { archiveFormat, listArchive } = require('./files-archive');
+const { archiveFormat, listArchive, listNestedArchive } = require('./files-archive');
 
 // Uncompressed bytes one zip may hold. Fixed, not an option: it bounds how
 // long one download keeps a Raspberry Pi's CPU and disk busy. The recorder
@@ -763,13 +763,19 @@ function createDownloadRouter({
         downloads.sendInline({ ...opened, type }, req, res, log);
     });
 
-    // What a zip, tar or tar.gz holds, as JSON (files-archive.js). Takes a
-    // zip slot: inflating a big .tar.gz to find its headers costs a Pi's CPU
-    // like building a zip does, and shares that budget.
+    // What a zip or tar holds, as JSON (files-archive.js). With entry=, what
+    // the archive stored under that name in a plain tar holds instead (a
+    // backup's per-app .tar.gz). Takes a zip slot: inflating a big .tar.gz
+    // to find its headers costs a Pi's CPU like building a zip does, and
+    // shares that budget.
     router.get('/archive', sameSite, fileLimiter, async (req, res) => {
         res.set('Cache-Control', 'no-store');
         const format = typeof req.query.path === 'string' ? archiveFormat(req.query.path) : null;
         if (!format) return sendError(res, new FilesError(415, 'Not an archive the preview can list'), log);
+        const { entry } = req.query;
+        if (entry !== undefined && (typeof entry !== 'string' || entry === '' || entry.length > 4096)) {
+            return sendError(res, new FilesError(400, 'Invalid entry'), log);
+        }
         if (!zipSlots.tryTake()) {
             return res.status(429).json({
                 error: `${zipSlots.max} archives are already being read or zipped. Try again when one has finished.`,
@@ -778,16 +784,25 @@ function createDownloadRouter({
         let gone = false;
         res.on('close', () => { gone = true; });
         let opened = null;
+        let listing = null;
+        let failure = null;
         try {
             opened = await downloads.openForDownload(req.query.path, { allowSensitive: allowsProtected(req) });
-            const listing = await listArchive(opened.handle, opened.stat.size, format, { isAborted: () => gone, ...archiveLimits });
-            if (!gone) res.json(listing);
+            const options = { isAborted: () => gone, ...archiveLimits };
+            listing = entry === undefined
+                ? await listArchive(opened.handle, opened.stat.size, format, options)
+                : await listNestedArchive(opened.handle, opened.stat.size, entry, options);
         } catch (err) {
-            if (!gone) sendError(res, err, log);
+            failure = err;
         } finally {
             if (opened) await opened.handle.close().catch(() => {});
             zipSlots.release();
         }
+        // Answered only once the file is closed and the slot is back, so a
+        // request the browser makes right after this answer finds it free.
+        if (gone) return;
+        if (failure) sendError(res, failure, log);
+        else res.json(listing);
     });
 
     // protected=1 is not read here: zips never hold protected files.

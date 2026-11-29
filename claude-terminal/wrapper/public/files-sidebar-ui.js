@@ -22,7 +22,8 @@
 //                             what makes Copy path and Copy contents safe
 //   setStatus(message, type, persistent)  the header's status line
 // Everything else here is its own: its elements, fetches and state. Every
-// name and every file body goes in through textContent, never as HTML. Of
+// name and every file body goes in through textContent or as a text node
+// (append() of a string), never as HTML. Of
 // the terminal iframe it touches only the width (ttyd refits itself on its
 // window's resize event) and, after Insert path, the terminal's focus.
 //
@@ -1041,6 +1042,10 @@
                 const kind = helpers.previewKind(filePath);
                 // A file shown as anything but text says nothing about a
                 // cut: its own bytes come from view or archive, whole.
+                // A .gz is shown unpacked: its note says so, and the cut is
+                // of the unpacked text.
+                const gzip = helpers.gzipNote(data.gzip);
+                if (gzip) parts.push(gzip);
                 if (data.truncated && !kind) parts.push('showing the first ' + helpers.formatSize(data.limit));
                 previewMeta.textContent = parts.join(' · ');
                 const text = data.binary ? null : data.content;
@@ -1051,8 +1056,7 @@
                 } else if (kind === 'image' || kind === 'audio' || kind === 'video') {
                     showMedia(gen, kind, helpers.viewUrl(filePath, opts), filePath, text);
                 } else if (kind === 'archive') {
-                    previewBody.textContent = 'Reading the archive…';
-                    listArchive(gen, helpers.archiveUrl(filePath, opts), parts.join(' · '));
+                    showArchive(gen, filePath, opts, parts.join(' · '));
                 } else {
                     previewBody.textContent = text === null ? '(binary file, no preview)' : text;
                 }
@@ -1122,17 +1126,73 @@
         // What an archive holds, under the file's own meta line. Its own
         // request, after the preview's: a big .tar.gz takes seconds to read
         // through, and the preview's meta should not wait for it.
-        async function listArchive(gen, url, fileMeta) {
-            try {
-                const data = await getJson(url);
-                if (gen !== previewGen) return;
-                const listing = helpers.formatArchiveListing(data);
-                previewMeta.textContent = fileMeta + ' · ' + listing.meta;
-                previewBody.textContent = listing.text;
-            } catch (err) {
-                if (gen !== previewGen) return;
-                previewBody.textContent = '⚠️ ' + err.message;
+        //
+        // An archive stored in a plain tar (a backup's per-app .tar.gz) shows
+        // as a button: it lists that archive in place, with a way back to
+        // the outer listing, which is kept rather than fetched again. Each
+        // listing request is numbered, so a slow one that lands after the
+        // user moved on (another entry, Back, another file) is dropped.
+        let archiveGen = 0;
+        function showArchive(gen, filePath, opts, fileMeta) {
+            let outer = null;   // the outer listing, once it has loaded
+
+            async function load(entry) {
+                const mine = ++archiveGen;
+                previewBody.textContent = entry === null ? 'Reading the archive…' : 'Reading ' + entry + '…';
+                try {
+                    const data = await getJson(helpers.archiveUrl(filePath, { ...opts, entry }));
+                    if (gen !== previewGen || mine !== archiveGen) return;
+                    if (entry === null) outer = data;
+                    render(data, entry);
+                } catch (err) {
+                    if (gen !== previewGen || mine !== archiveGen) return;
+                    previewMeta.textContent = fileMeta;
+                    previewBody.textContent = '';
+                    if (entry !== null) previewBody.append(backButton(), '\n\n');
+                    previewBody.append('⚠️ ' + err.message);
+                }
             }
+
+            function backButton() {
+                const back = document.createElement('button');
+                back.type = 'button';
+                back.className = 'files-archive-entry';
+                back.textContent = '← back to ' + filePath.split('/').pop();
+                back.addEventListener('click', () => {
+                    ++archiveGen;   // drops an inner listing still loading
+                    if (outer) render(outer, null);
+                    else load(null);
+                });
+                return back;
+            }
+
+            function render(data, entry) {
+                const listing = helpers.formatArchiveListing(data, { nested: entry !== null });
+                previewMeta.textContent = entry === null
+                    ? fileMeta + ' · ' + listing.meta
+                    : fileMeta + ' · inside: ' + entry + ' · ' + listing.meta;
+                previewBody.textContent = '';
+                if (entry !== null) previewBody.append(backButton(), '\n\n');
+                for (const row of listing.rows) {
+                    previewBody.append(row.prefix);
+                    if (row.open === null) {
+                        previewBody.append(row.name);
+                    } else {
+                        const open = document.createElement('button');
+                        open.type = 'button';
+                        open.className = 'files-archive-entry';
+                        open.title = 'List what this archive holds';
+                        open.textContent = row.name;
+                        open.addEventListener('click', () => load(row.open));
+                        previewBody.append(open);
+                    }
+                    previewBody.append('\n');
+                }
+                if (listing.notes.length) previewBody.append(listing.notes.join('\n'));
+                previewBody.scrollTop = 0;
+            }
+
+            load(null);
         }
 
         // The preview's image, audio or video (`kind`), for preview

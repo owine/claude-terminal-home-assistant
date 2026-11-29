@@ -27,6 +27,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { isUtf8 } = require('node:buffer');
 const childProcess = require('node:child_process');
+const zlib = require('node:zlib');
 const express = require('express');
 
 const DEFAULT_ROOT = '/config';
@@ -229,6 +230,60 @@ const notAllowed = () => new FilesError(404, 'Not found or not allowed');
 // The sensitive tier's refusal. The UI lifts it with "Show protected files",
 // which adds protected=1 to preview and download requests.
 const secretRefusal = (action = 'open') => new FilesError(403, `This file may hold secrets. Turn on "Show protected files" to ${action} it.`);
+
+// A single gzipped file, which the preview shows unpacked: a .gz that is not
+// a .tar.gz (that is an archive, listed instead).
+const isGzipName = (name) => /\.gz$/i.test(name) && !/\.tar\.gz$/i.test(name);
+
+/**
+ * The first `limit` bytes a gzipped file unpacks to, from its open handle,
+ * or null when it is not gzip at all. Reads only as much as it needs: the
+ * inflate stops once `limit` bytes are out, so a small file that unpacks to
+ * gigabytes costs no more than one that unpacks to `limit`.
+ *
+ * { data, more, name, unpacked, damaged }: `more` when there is output past
+ * the limit; `name` the original file name the gzip header carries, if any;
+ * `unpacked` the size its trailer records (modulo 4 GB, and of the last
+ * member only, so a hint); `damaged` when the stream failed after some
+ * output, which is then shown as far as it went.
+ */
+async function gunzipHead(handle, size, limit) {
+    const head = Buffer.alloc(Math.min(size, 1024));
+    const { bytesRead } = await handle.read(head, 0, head.length, 0);
+    if (bytesRead < 18 || head[0] !== 0x1f || head[1] !== 0x8b || head[2] !== 8) return null;
+    // FNAME (flag bit 3) follows FEXTRA (bit 2), if both are set.
+    let name = null;
+    const flags = head[3];
+    if (flags & 0x08) {
+        let at = 10;
+        if (flags & 0x04) at += 2 + head.readUInt16LE(10);
+        const end = head.indexOf(0, at);
+        if (at < bytesRead && end !== -1) name = head.subarray(at, end).toString('latin1') || null;
+    }
+    const trailer = Buffer.alloc(4);
+    await handle.read(trailer, 0, 4, size - 4);
+    const chunks = [];
+    let got = 0;
+    let damaged = false;
+    const raw = handle.createReadStream({ autoClose: false });
+    const inflate = zlib.createGunzip();
+    raw.on('error', (err) => inflate.destroy(err));
+    try {
+        for await (const chunk of raw.pipe(inflate)) {
+            chunks.push(chunk);
+            got += chunk.length;
+            if (got > limit) break;
+        }
+    } catch {
+        if (got === 0) return null;
+        damaged = true;
+    } finally {
+        inflate.destroy();
+        raw.destroy();
+    }
+    const all = Buffer.concat(chunks);
+    return { data: all.subarray(0, limit), more: all.length > limit, name, unpacked: trailer.readUInt32LE(0), damaged };
+}
 
 /**
  * Looks binary if the sample holds a NUL byte or is not valid UTF-8. A
@@ -593,7 +648,8 @@ function createFilesApi({
     }
 
     /**
-     * Up to maxPreviewBytes of a file. `sensitive` says whether what was
+     * Up to maxPreviewBytes of a file, or of what a gzipped one (a .gz that
+     * is not a tar) unpacks to, with `gzip` saying so. `sensitive` says whether what was
      * opened is a protected file: the UI clears such a preview when "Show
      * protected files" goes off, and takes this answer over its listing,
      * which can be stale (a file replaced by a link to .env since).
@@ -601,6 +657,21 @@ function createFilesApi({
     async function preview(requested, { allowSensitive = false } = {}) {
         const { handle, stat, real, kind } = await openRequested(requested, { allowSensitive });
         try {
+            if (isGzipName(path.basename(String(requested)))) {
+                const gz = await gunzipHead(handle, stat.size, maxPreviewBytes);
+                if (gz) {
+                    const base = { path: real, size: stat.size, mtime: stat.mtimeMs, limit: maxPreviewBytes, sensitive: kind === 'sensitive' };
+                    const gzip = { name: gz.name, unpacked: gz.unpacked, damaged: gz.damaged };
+                    if (looksBinary(gz.data, gz.more)) return { ...base, binary: true, gzip };
+                    return {
+                        ...base,
+                        binary: false,
+                        truncated: gz.more,
+                        content: new TextDecoder('utf-8').decode(gz.data, { stream: gz.more }),
+                        gzip,
+                    };
+                }
+            }
             const length = Math.min(stat.size, maxPreviewBytes);
             const buffer = Buffer.alloc(length);
             let read = 0;

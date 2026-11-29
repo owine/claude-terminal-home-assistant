@@ -1146,6 +1146,24 @@
             background-position: 0 0, 8px 8px;
         }
 
+        /* An archive stored in a plain tar, listed in place on click; and
+           the way back. Plain text in the listing's own font, but a link. */
+        .files-archive-entry {
+            font: inherit;
+            color: #4fc1ff;
+            background: none;
+            border: none;
+            padding: 0;
+            cursor: pointer;
+            text-decoration: underline;
+            text-align: left;
+        }
+
+        .files-archive-entry:hover,
+        .files-archive-entry:focus-visible {
+            color: #9cdcfe;
+        }
+
         /* Audio and video (api/files/view, with byte ranges). */
         #files-preview-audio {
             width: 100%;
