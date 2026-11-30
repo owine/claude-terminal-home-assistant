@@ -6,7 +6,7 @@
 # found in the hierarchy ruff infers a missing target-version only from a
 # requires-python in a pyproject.toml in the SAME directory as that config. There is
 # no root pyproject.toml, so ruff uses its default (py39) — deterministically, since a
-# config is always discovered first. ha-mcp's requires-python >=3.13 is deliberately
+# config is always discovered first. ha-mcp's requires-python >=3.14 is deliberately
 # NOT inherited (different dir, no [tool.ruff]): this script runs standalone on users'
 # own Python, not the add-on runtime.
 line-length = 100
