@@ -107,7 +107,7 @@ RUN set -eux; \
     /root/.local/bin/claude --version
 
 # Install uv for running ha-mcp (Python package manager/runner) with SHA256 verification
-# ha-mcp requires Python 3.13+, uv handles this automatically
+# ha-mcp requires Python 3.14+ (Alpine 3.24 ships 3.14), uv handles this automatically
 # renovate: datasource=github-releases depName=astral-sh/uv
 ARG UV_VERSION=0.13.10
 RUN set -eux; \
