@@ -202,7 +202,7 @@ RUN set -eux; \
 # Install GitHub CLI (gh command) with SHA256 verification
 # Download appropriate binary based on build architecture
 # renovate: datasource=github-releases depName=cli/cli
-ARG GH_CLI_VERSION=2.105.0
+ARG GH_CLI_VERSION=2.106.0
 RUN set -eux; \
     # Determine architecture
     case "${TARGETARCH}" in \
