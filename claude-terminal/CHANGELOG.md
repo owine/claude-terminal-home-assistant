@@ -1,5 +1,35 @@
 # Changelog
 
+## [3.5.2](https://github.com/owine/claude-terminal-home-assistant/compare/v3.5.1...v3.5.2) (2026-12-02)
+
+**2 bug fixes · 2 dependency updates**
+
+### 🐛 Bug Fixes
+
+- arm the login banner's paste field for the plain "Paste code here" prompt ([#615](https://github.com/owine/claude-terminal-home-assistant/issues/615))
+- accept Claude Code's short sign-in link in the login helper ([#614](https://github.com/owine/claude-terminal-home-assistant/issues/614))
+
+### 📦 Dependencies
+
+- update dependency claude-code to v2.1.331 ([#609](https://github.com/owine/claude-terminal-home-assistant/issues/609), [#612](https://github.com/owine/claude-terminal-home-assistant/issues/612))
+- update dependency eslint to v10.16.0 ([#610](https://github.com/owine/claude-terminal-home-assistant/issues/610))
+
+<!-- bundled-versions -->
+### Bundled versions
+
+| Component | Version |
+|---|---|
+| Claude Code | 2.1.331 ¹ |
+| ha-mcp | 9.3.0 |
+| ttyd | 1.7.7 |
+| tmux | 3.7c |
+| Node.js | 24.22.3 |
+| GitHub CLI | 2.106.0 |
+| Home Assistant CLI | 6.0.0 |
+| uv | 0.13.10 |
+
+¹ Claude Code updates itself on a running install; this is the version the image starts with.
+
 ## [3.5.1](https://github.com/owine/claude-terminal-home-assistant/compare/v3.5.0...v3.5.1) (2026-11-30)
 
 **1 dependency update**
