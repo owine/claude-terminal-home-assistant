@@ -29,6 +29,21 @@ const CLAUDE_AI = `https://claude.ai/oauth/authorize?${QUERY}`;
 const PLATFORM = `https://platform.claude.com/oauth/authorize?${QUERY}`;
 const CAI = `https://claude.com/cai/oauth/authorize?${QUERY}`;
 
+// The short sign-in link Claude Code 2.1.334 prints instead, in the paste-code
+// flow: client_id, scope and code_challenge packed into the first query
+// component (a 1-2 character bitmask, then the 43-character challenge), state
+// dropped. Each is the output of the CLI's own shortener for the URL in its
+// comment, with the challenge above.
+const CHALLENGE = 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM';
+// claude.ai, every scope the CLI knows by bit.
+const SHORT = `https://claude.ai/oauth/authorize?_8${CHALLENGE}`;
+// claude.ai, two scopes, with login_hint and login_method (left as parameters).
+const SHORT_HINT = `https://claude.ai/oauth/authorize?M${CHALLENGE}&login_hint=a%40b.c&login_method=sso`;
+// claude.ai, a scope the CLI has no bit for (kept as a scope parameter).
+const SHORT_SCOPE = `https://claude.ai/oauth/authorize?G${CHALLENGE}&scope=user%3Anew_scope`;
+// Console login.
+const SHORT_CONSOLE = `https://platform.claude.com/oauth/authorize?G${CHALLENGE}`;
+
 // Split a URL into rows of `width` characters, as Ink hard-wraps it.
 function wrap(url, width) {
     const rows = [];
@@ -169,6 +184,41 @@ test('isAuthUrl rejects a URL cut short', () => {
     }
     assert.ok(!isAuthUrl(CLAUDE_AI.slice(0, CLAUDE_AI.indexOf('&state='))), 'cut before state');
     assert.ok(!isAuthUrl(`${CLAUDE_AI.slice(0, CLAUDE_AI.indexOf('&state='))}&state=`), 'cut after state=');
+});
+
+// --- the short sign-in link (Claude Code 2.1.334) ---
+
+test('the short link on the login screen is found', () => {
+    const rows = ['Browser didn\'t open? Use the URL below to sign in', '', SHORT, '', 'Paste code here if prompted >', ''];
+    assert.strictEqual(reconstructLoginUrl(rows, 120), SHORT);
+});
+
+test('a short link Ink hard-wrapped across rows is rebuilt', () => {
+    const rows = [...wrap(SHORT_HINT, 40), '', 'Paste code here if prompted >'];
+    assert.strictEqual(reconstructLoginUrl(rows, 40), SHORT_HINT);
+});
+
+test('isAuthUrl accepts the short link', () => {
+    for (const url of [SHORT, SHORT_HINT, SHORT_SCOPE, SHORT_CONSOLE]) assert.ok(isAuthUrl(url), url);
+});
+
+test('isAuthUrl rejects a short link cut short', () => {
+    const base = SHORT.split('?')[0];
+    assert.ok(!isAuthUrl(`${base}?_8${CHALLENGE.slice(0, 41)}`), 'cut inside the challenge');
+    assert.ok(!isAuthUrl(`${base}?_8`), 'only the bitmask');
+    assert.ok(!isAuthUrl(`${base}?`), 'nothing after ?');
+    for (const suffix of ['…', '...', '&', '&login_hint=', '&login_hint=a%4']) {
+        assert.ok(!isAuthUrl(SHORT + suffix), JSON.stringify(suffix));
+    }
+    assert.ok(!isAuthUrl(`${SHORT_HINT.slice(0, SHORT_HINT.indexOf('&login_hint'))}…`), 'elided');
+});
+
+test('isAuthUrl rejects a short-looking link that is not one', () => {
+    const base = SHORT.split('?')[0];
+    assert.ok(!isAuthUrl(`${base}?_8${CHALLENGE.slice(0, 40)}+.~`), 'characters outside base64url');
+    assert.ok(!isAuthUrl(`${base}?x=_8${CHALLENGE}`), 'a named parameter, not the packed head');
+    assert.ok(!isAuthUrl(`https://example.com/oauth/authorize?_8${CHALLENGE}`), 'another host');
+    assert.ok(!isAuthUrl(`https://claude.ai/oauth/authorize-other?_8${CHALLENGE}`), 'another path');
 });
 
 // --- isPasteBackPrompt ---

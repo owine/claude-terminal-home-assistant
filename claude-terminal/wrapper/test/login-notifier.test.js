@@ -106,6 +106,17 @@ test('rebuilds a URL Ink hard-wrapped across rows, using the pane width', async 
     assert.ok(w.calls[0].body.message.includes(URL_A));
 });
 
+test('posts the short sign-in link Claude Code 2.1.334 prints', async () => {
+    // client_id, scope and code_challenge packed into the first query
+    // component; see login-link.test.js.
+    const short = 'https://claude.ai/oauth/authorize?_8E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM';
+    const w = world();
+    w.loginScreen(short);
+    await w.notifier().tick();
+    assert.deepStrictEqual(w.services(), ['create']);
+    assert.ok(w.calls[0].body.message.includes(`](${short})`));
+});
+
 test('posts nothing for a login URL cut short on the pane', async () => {
     const w = world();
     const n = w.notifier();
