@@ -116,12 +116,15 @@
     }
 
     // Detect Claude Code's leg-2 prompt. The primary flow asks for an
-    // authentication code ("Paste code here if prompted > "); the URL patterns
-    // are the fallback shown when the redirect page errors.
+    // authentication code: "Paste code here if prompted > " when a browser
+    // may have opened, plain "Paste code here" (Ink field label) or
+    // "Paste code here > " (readline) when Claude Code knows none did, as in
+    // the add-on's container. The URL patterns are the fallback shown when
+    // the redirect page errors.
     function isPasteBackPrompt(text) {
         if (typeof text !== 'string') return false;
         return (
-            /paste code here if prompted/i.test(text) ||
+            /paste code here/i.test(text) ||
             /paste the url from your browser's address bar/i.test(text) ||
             /(^|\s)URL\s*>\s*$/m.test(text)
         );
