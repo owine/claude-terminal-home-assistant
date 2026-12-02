@@ -20,6 +20,7 @@
 const { execFile: nodeExecFile } = require('node:child_process');
 const { createHash } = require('node:crypto');
 const fs = require('node:fs/promises');
+const http = require('node:http');
 const path = require('node:path');
 const { reconstructLoginUrl } = require('./public/login-link.js');
 
@@ -124,13 +125,45 @@ function notificationBody(url) {
     };
 }
 
+// A fetch-shaped POST over a Unix socket, enough for callService: it resolves
+// with { ok, status } and drains the body unread. Node's built-in fetch cannot
+// dial a socket without undici's Agent, which is not a dependency here.
+// The signal aborts the request, which rejects like a network error.
+function socketFetch(socketPath) {
+    return (url, { method, headers, body, signal }) => new Promise((resolve, reject) => {
+        const { host, pathname, search } = new URL(url);
+        const req = http.request({
+            socketPath,
+            path: pathname + search,
+            method,
+            headers: { ...headers, Host: host, 'Content-Length': Buffer.byteLength(body) },
+            signal,
+        }, (res) => {
+            res.resume();
+            resolve({ ok: res.statusCode >= 200 && res.statusCode < 300, status: res.statusCode });
+        });
+        req.on('error', reject);
+        req.end(body);
+    });
+}
+
+// Supervisor reaches Core for an app two ways (supervisor#7463):
+// - supervisorSocket: the app's own Unix socket (SUPERVISOR_SOCKET, Supervisor
+//   2026.11.1+). The socket identifies the app, so no token is sent, and
+//   Supervisor addresses it as http://localhost, as bashio does.
+// - otherwise http://supervisor over TCP with the app's token, which
+//   supervisor_api_tcp: false withholds and Supervisor plans to retire.
+// The socket wins when both exist. A socket that is set but unreachable fails
+// the call rather than falling back to TCP, as bashio does too: Supervisor
+// sets the variable only when it mounted the socket.
 function createLoginNotifier({
-    supervisorUrl = 'http://supervisor',
+    supervisorSocket,
+    supervisorUrl = supervisorSocket ? 'http://localhost' : 'http://supervisor',
     supervisorToken,
     homeDir,
     execFile = nodeExecFile,
     readFile = fs.readFile,
-    fetch = globalThis.fetch,
+    fetch = supervisorSocket ? socketFetch(supervisorSocket) : globalThis.fetch,
     now = Date.now,
     log = console,
     pollMs = POLL_MS,
@@ -194,7 +227,7 @@ function createLoginNotifier({
             const res = await fetch(`${supervisorUrl}/core/api/services/persistent_notification/${service}`, {
                 method: 'POST',
                 headers: {
-                    Authorization: `Bearer ${supervisorToken}`,
+                    ...(supervisorSocket ? {} : { Authorization: `Bearer ${supervisorToken}` }),
                     'Content-Type': 'application/json',
                 },
                 body: JSON.stringify(body),
@@ -355,14 +388,15 @@ function createLoginNotifier({
 
 // Build a notifier from the wrapper's environment, or return null when it
 // should not run: switched off (LOGIN_NOTIFICATION, from the add-on option),
-// no Supervisor to post through, or token auth (CLAUDE_CODE_OAUTH_TOKEN),
-// where there is no browser login and no credentials file, so every poll
-// would read as logged out.
+// no Supervisor to post through (neither its socket nor a token), or token
+// auth (CLAUDE_CODE_OAUTH_TOKEN), where there is no browser login and no
+// credentials file, so every poll would read as logged out.
 function loginNotifierFromEnv(env = process.env, overrides = {}) {
     if (env.LOGIN_NOTIFICATION === 'false') return null;
-    if (!env.SUPERVISOR_TOKEN) return null;
+    if (!env.SUPERVISOR_SOCKET && !env.SUPERVISOR_TOKEN) return null;
     if (env.CLAUDE_CODE_OAUTH_TOKEN) return null;
     return createLoginNotifier({
+        supervisorSocket: env.SUPERVISOR_SOCKET || undefined,
         supervisorToken: env.SUPERVISOR_TOKEN,
         homeDir: env.HOME || '/data/home',
         ...overrides,
