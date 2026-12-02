@@ -1,6 +1,10 @@
 'use strict';
 
 const assert = require('node:assert');
+const fs = require('node:fs');
+const http = require('node:http');
+const os = require('node:os');
+const path = require('node:path');
 const {
     createLoginNotifier,
     loginNotifierFromEnv,
@@ -834,6 +838,89 @@ test('tick never rejects, even when every dependency throws', async () => {
     n.stop();
 });
 
+// --- Supervisor socket ---
+
+// A real HTTP server on a Unix socket in a fresh temp dir, standing in for
+// Supervisor's per-app socket (SUPERVISOR_SOCKET). Records each request.
+async function socketSupervisor(status = 200) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ctp-sup-'));
+    const socketPath = path.join(dir, 'supervisor.sock');
+    const requests = [];
+    const server = http.createServer((req, res) => {
+        let body = '';
+        req.on('data', (c) => { body += c; });
+        req.on('end', () => {
+            requests.push({ method: req.method, url: req.url, headers: req.headers, body: JSON.parse(body) });
+            res.writeHead(status, { 'Content-Type': 'application/json' });
+            res.end('[]');
+        });
+    });
+    await new Promise((resolve) => server.listen(socketPath, resolve));
+    return {
+        socketPath,
+        requests,
+        close: () => new Promise((resolve) => server.close(() => {
+            fs.rmSync(dir, { recursive: true, force: true });
+            resolve();
+        })),
+    };
+}
+
+test('socket: posts over SUPERVISOR_SOCKET with no token', async () => {
+    const sup = await socketSupervisor();
+    try {
+        const w = world();
+        w.loginScreen(URL_A);
+        // fetch: undefined, so the notifier picks its own transport.
+        await w.notifier({ supervisorSocket: sup.socketPath, fetch: undefined }).tick();
+        assert.strictEqual(sup.requests.length, 1);
+        const [req] = sup.requests;
+        assert.strictEqual(req.method, 'POST');
+        assert.strictEqual(req.url, '/core/api/services/persistent_notification/create');
+        assert.strictEqual(req.headers.host, 'localhost');
+        assert.strictEqual(req.headers.authorization, undefined, 'the socket identifies the app; no token is sent');
+        assert.strictEqual(req.headers['content-type'], 'application/json');
+        assert.strictEqual(req.body.notification_id, NOTIFICATION_ID);
+        assert.ok(w.logs.some((m) => /posted/.test(m)));
+    } finally {
+        await sup.close();
+    }
+});
+
+test('socket: a refusal is reported like any other HTTP failure', async () => {
+    const sup = await socketSupervisor(403);
+    try {
+        const w = world();
+        w.loginScreen(URL_A);
+        const n = w.notifier({ supervisorSocket: sup.socketPath, fetch: undefined });
+        await n.tick();
+        await n.tick();
+        assert.strictEqual(sup.requests.length, 2, 'the create is retried while it fails');
+        assert.strictEqual(w.logs.filter((m) => /HTTP 403/.test(m)).length, 1);
+    } finally {
+        await sup.close();
+    }
+});
+
+test('socket: an unreachable socket fails without falling back to TCP', async () => {
+    const w = world();
+    w.loginScreen(URL_A);
+    const missing = path.join(os.tmpdir(), `ctp-no-such-${process.pid}`, 'supervisor.sock');
+    // tick() never throws; the failure is logged and the link stays unposted.
+    await w.notifier({ supervisorSocket: missing, fetch: undefined }).tick();
+    assert.strictEqual(w.calls.length, 0, 'the TCP fetch is never used');
+    assert.ok(w.logs.some((m) => /persistent_notification\.create failed: .*ENOENT/.test(m)));
+});
+
+test('socket: preferred over the token when both are present', async () => {
+    const w = world();
+    w.loginScreen(URL_A);
+    await w.notifier({ supervisorSocket: '/run/supervisor/api/supervisor.sock' }).tick();
+    const [call] = w.calls;
+    assert.strictEqual(call.url, 'http://localhost/core/api/services/persistent_notification/create');
+    assert.strictEqual(call.headers.Authorization, undefined);
+});
+
 // --- notification body ---
 
 test('parentheses and whitespace in the URL cannot break the markdown link', () => {
@@ -852,8 +939,37 @@ test('from env: off when the option is false', () => {
     assert.strictEqual(loginNotifierFromEnv({ SUPERVISOR_TOKEN: 't', LOGIN_NOTIFICATION: 'false' }), null);
 });
 
-test('from env: off without a Supervisor token (local dev, no HA)', () => {
+test('from env: off without a Supervisor token or socket (local dev, no HA)', () => {
     assert.strictEqual(loginNotifierFromEnv({}), null);
+});
+
+// supervisor_api_tcp: false withholds the token; the socket alone must do.
+test('from env: runs with only a Supervisor socket', () => {
+    assert.ok(loginNotifierFromEnv({ SUPERVISOR_SOCKET: '/run/supervisor/api/supervisor.sock' }));
+});
+
+test('from env: uses the socket when Supervisor provides both', async () => {
+    const w = world();
+    w.loginScreen(URL_A);
+    const n = loginNotifierFromEnv(
+        { SUPERVISOR_SOCKET: '/run/supervisor/api/supervisor.sock', SUPERVISOR_TOKEN: 't', HOME: '/home' },
+        { execFile: w.execFile, readFile: w.readFile, fetch: w.fetch, now: () => NOW, log: { log: () => {} } },
+    );
+    await n.tick();
+    assert.strictEqual(w.calls[0].url, 'http://localhost/core/api/services/persistent_notification/create');
+    assert.strictEqual(w.calls[0].headers.Authorization, undefined);
+});
+
+test('from env: falls back to TCP and the token without a socket', async () => {
+    const w = world();
+    w.loginScreen(URL_A);
+    const n = loginNotifierFromEnv(
+        { SUPERVISOR_TOKEN: 't', HOME: '/home' },
+        { execFile: w.execFile, readFile: w.readFile, fetch: w.fetch, now: () => NOW, log: { log: () => {} } },
+    );
+    await n.tick();
+    assert.strictEqual(w.calls[0].url, 'http://supervisor/core/api/services/persistent_notification/create');
+    assert.strictEqual(w.calls[0].headers.Authorization, 'Bearer t');
 });
 
 test('from env: off with token auth, where there is no browser login', () => {
