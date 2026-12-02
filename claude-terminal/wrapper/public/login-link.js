@@ -17,6 +17,16 @@
     // appends them unconditionally; orgUUID, login_hint and login_method come
     // after state, and only sometimes). A capture missing one was cut short.
     const REQUIRED_PARAMS = ['client_id', 'response_type', 'redirect_uri', 'code_challenge', 'state'];
+    // The short form of the same link, which Claude Code prints (2.1.334 on)
+    // in the paste-code flow while the browser still gets the long one:
+    // `/oauth/authorize?<bitmask><code_challenge>[&...]`. The bitmask (client
+    // and scopes, base64url, one or two characters today) and the
+    // 43-character PKCE challenge are packed into the first query component;
+    // state and the fixed parameters are dropped, and only leftovers such as
+    // login_hint follow as named parameters. A head shorter than 44 was cut
+    // inside the challenge. The CLI prints the long form instead when the
+    // link carries orgUUID or prompt, or with CLAUDE_CODE_FULL_SIGN_IN_LINK.
+    const SHORT_HEAD = /^[A-Za-z0-9_-]{44,}$/;
     // Endings no complete URL has: an ellipsis where the renderer elided the
     // rest, half a %-escape, or a separator with nothing after it.
     const CUT_SHORT = /(?:\.\.\.|…|%[0-9A-Fa-f]?|[?&=])$/;
@@ -24,12 +34,14 @@
     // was elided, not wrapped.
     const ELIDED = new RegExp('^[' + URLCHARS + ']*…$');
 
-    // A complete OAuth authorize URL: the right host and path, and every
-    // parameter the login needs present and non-empty. Truncated captures
-    // (a row cut short, an elided "…" tail) are rejected rather than posted
-    // as a link that cannot log anyone in. A truncation inside the last
-    // parameter's value still passes; the notifier's isTruncationOf covers
-    // that once the full URL has been seen.
+    // A complete OAuth authorize URL: the right host and path, and either
+    // every parameter the login needs present and non-empty, or the short
+    // form's packed head. Truncated captures (a row cut short, an elided "…"
+    // tail) are rejected rather than posted as a link that cannot log anyone
+    // in. A truncation inside the last parameter's value still passes, and so
+    // does a short head cut by one character when its bitmask is two long
+    // (45 → 44); the notifier's isTruncationOf covers both once the full URL
+    // has been seen.
     function isAuthUrl(url) {
         if (typeof url !== 'string' || !AUTH_URL.test(url) || CUT_SHORT.test(url)) return false;
         let parsed;
@@ -39,6 +51,7 @@
             return false;
         }
         if (!/\/oauth\/authorize$/.test(parsed.pathname)) return false;
+        if (SHORT_HEAD.test(parsed.search.slice(1).split('&')[0])) return true;
         return REQUIRED_PARAMS.every((name) => Boolean(parsed.searchParams.get(name)));
     }
 
