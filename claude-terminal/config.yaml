@@ -11,6 +11,15 @@ arch:
   - aarch64
   - amd64
 
+# Minimum Home Assistant Core. Supervisor holds back an install or update of
+# this app below it. Set by the bundled ha-mcp: 9.4.0 dropped its fallbacks for
+# Core < 2026.12 (history, traces, logs, registry search, flow text), and run
+# as a stdio binary inside this app it cannot refuse an older Core - it only
+# logs a warning and those tools fail. It must be at least ha-mcp's
+# MIN_HOME_ASSISTANT_VERSION (ha_mcp/core_floor.py); test.yml's "ha-mcp Core
+# floor matches config.yaml" step fails an ha-mcp bump that raises it.
+homeassistant: "2026.12.0b0"
+
 # External resources
 url: "https://github.com/owine/claude-terminal-home-assistant"
 

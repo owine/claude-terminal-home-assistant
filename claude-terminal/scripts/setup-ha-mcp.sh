@@ -68,8 +68,11 @@ configure_ha_mcp_server() {
     # Environment variables:
     #   HOMEASSISTANT_URL: Internal Supervisor API endpoint
     #   HOMEASSISTANT_TOKEN: Supervisor token for authentication
-    # ENABLE_SKILLS: Serve bundled HA best-practice skills as MCP resources (skill:// URIs)
-    # ENABLE_SKILLS_AS_TOOLS: Also expose skills as tools for broader client compatibility
+    #
+    # No skills switch: ha-mcp registers its bundled skills unconditionally
+    # (skill:// resources, the MCP Skills extension and ha_get_skill_guide).
+    # The ENABLE_SKILLS / ENABLE_SKILLS_AS_TOOLS variables once passed here
+    # are read by no ha-mcp release from 9.3.0 on.
     #
     # HOMEASSISTANT_TOKEN is stored as the literal string ${SUPERVISOR_TOKEN} --
     # the single quotes are deliberate, so this shell does NOT expand it. Claude
@@ -96,8 +99,6 @@ configure_ha_mcp_server() {
     if timeout 30 claude mcp add --scope user home-assistant \
         --env "HOMEASSISTANT_URL=http://supervisor/core" \
         --env 'HOMEASSISTANT_TOKEN=${SUPERVISOR_TOKEN}' \
-        --env "ENABLE_SKILLS=true" \
-        --env "ENABLE_SKILLS_AS_TOOLS=true" \
         --env "HA_MCP_DISABLE_UPDATE_CHECK=true" \
         --env "FASTMCP_CHECK_FOR_UPDATES=off" \
         -- "$HA_MCP_BIN"; then
