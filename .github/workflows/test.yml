@@ -229,6 +229,36 @@ jobs:
 
           echo "Smoke test passed"
 
+      # config.yaml's `homeassistant:` floor must be at least the Core version
+      # the bundled ha-mcp requires. ha-mcp runs here as a stdio binary, which
+      # cannot refuse an older Core: only Supervisor, reading this floor, can.
+      # Checked against the built image, so a Renovate bump of ha-mcp that
+      # raises MIN_HOME_ASSISTANT_VERSION fails here until config.yaml follows.
+      # ha-mcp releases before 9.4.0 have no core_floor module and declare none.
+      - name: ha-mcp Core floor matches config.yaml
+        if: needs.init.outputs.code == 'true'
+        env:
+          IMAGE: ${{ matrix.image }}:test
+        run: |
+          set -euo pipefail
+          FLOOR=$(sed -n 's/^homeassistant: *"\([^"]*\)".*/\1/p' claude-terminal/config.yaml)
+          docker run --rm --entrypoint /opt/ha-mcp/.venv/bin/python "$IMAGE" -c '
+          import sys
+          from packaging.version import Version
+          try:
+              from ha_mcp.core_floor import MIN_HOME_ASSISTANT_VERSION as need
+          except ImportError:
+              print("ha-mcp declares no Core floor; nothing to check")
+              sys.exit(0)
+          have = sys.argv[1]
+          if not have or Version(have) < Version(need):
+              shown = have or "(none)"
+              print(f"ERROR: ha-mcp needs Home Assistant >= {need}, but config.yaml "
+                    f"declares homeassistant: {shown}. Raise it to {need}.")
+              sys.exit(1)
+          print(f"Core floor: config.yaml {have} >= ha-mcp {need}")
+          ' "$FLOOR"
+
       # tests/test-tmux-conf.sh again, on the image's own tmux. The Unit tests
       # job runs it on the runner's (Ubuntu 26.04: tmux 3.6), which has no
       # get-clipboard, so the OSC 52 read checks skip there. Here a tmux
