@@ -200,8 +200,10 @@ assert_not_contains "nor one to another app" "$filtered" "0f1cc410-puppet"
 assert_contains "a failed one is" "$filtered" '"HTTP/1.1 404 Not Found"'
 assert_not_contains "WebSocket connects are not logged" "$filtered" "Connecting to Home Assistant WebSocket"
 assert_not_contains "nor disconnects" "$filtered" "WebSocket disconnected"
-assert_eq "only the first authentication is, as proof ha-mcp reached Home Assistant" "1" \
+assert_eq "only one authentication is logged" "1" \
     "$(grep -c 'WebSocket connected and authenticated successfully' <<<"$filtered")"
+assert_contains "the first one, at boot, as proof ha-mcp reached Home Assistant" "$filtered" \
+    "[ha-mcp] 2026-12-04 12:09:09 ha_mcp.client.websocket_client INFO: WebSocket connected and authenticated successfully"
 assert_contains "a failed WebSocket connection is" "$filtered" "[ha-mcp] 2026-12-04 12:11:46 ha_mcp.client.websocket_client ERROR: WebSocket connection failed"
 assert_not_contains "a successful MCP request is not logged" "$filtered" '"POST /mcp HTTP/1.1" 200'
 assert_contains "a failed one is" "$filtered" '"GET /mcp/settings HTTP/1.1" 404'
