@@ -97,7 +97,7 @@ ruff check                                                # Python (tools/)
 2. **Wrapper Service** — Express.js handling UI, WebSocket proxy to ttyd, image uploads, clipboard button
 3. **Credential Management** — Claude Code keeps its login in `~/.claude/.credentials.json` and `~/.claude.json` under `HOME=/data/home` (it reads `CLAUDE_CONFIG_DIR`, unset, falling back to `~/.claude`). run.sh migrates legacy credentials there copy-if-absent, once per source, and holds both files at 600 every boot
 4. **Package Management** — Persistent installation via `persist-install` to `/data/packages/`
-5. **Home Assistant MCP** — Pre-installed ha-mcp server with locked dependencies
+5. **Home Assistant MCP** — Pre-installed ha-mcp, run as one `ha-mcp-web` server on `127.0.0.1:7682` under `supervise()` and registered with Claude by URL alone (`setup-ha-mcp.sh`). Loopback is load-bearing: the endpoint has no auth beyond its path and acts with the app's Supervisor token. ha-mcp detects an app container by `SUPERVISOR_TOKEN` and then treats Supervisor's `/addons/self/*` as its own: its settings page would write **this** app's options, so `HA_MCP_DISABLE_SETTINGS_UI` stays on, and it takes feature flags only from env (none set = ha-mcp's own app defaults). State in `/data/ha-mcp` (`HA_MCP_CONFIG_DIR`), backups in `/data/ha_mcp_backups`. `config.yaml`'s `homeassistant:` floor must be ≥ ha-mcp's `MIN_HOME_ASSISTANT_VERSION`; test.yml enforces it
 6. **PWA** — Installable to home screens; relative URLs work across direct port, ingress, and reverse proxy
 
 ### Wrapper Service Gotchas
@@ -154,7 +154,7 @@ in 2.7.4.
 - `ANTHROPIC_CONFIG_DIR=/data/.config/claude` — read by Claude Code only for SDK credential profiles, not as its config dir; see Credential Management
 - `HOME=/data/home` — Persistent home directory
 - `SUPERVISOR_TOKEN` — HA Supervisor API token
-- `WRAPPER_PORT=7680` / `TTYD_PORT=7681` — Service ports (ttyd on loopback only)
+- `WRAPPER_PORT=7680` / `TTYD_PORT=7681` — Service ports (ttyd on loopback only); ha-mcp listens on loopback `7682`
 - `XDG_CONFIG_HOME=/data/.config`, `XDG_CACHE_HOME=/data/.cache`, `XDG_STATE_HOME=/data/.local/state`, `XDG_DATA_HOME=/data/.local/share`
 
 ### Important Constraints

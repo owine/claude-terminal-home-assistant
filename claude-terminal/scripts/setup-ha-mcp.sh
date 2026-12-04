@@ -1,20 +1,189 @@
 #!/command/with-contenv bashio
 # Setup ha-mcp (Home Assistant MCP Server) for Claude Code
-# This script configures Claude Code to use ha-mcp for Home Assistant integration
 # Repository: https://github.com/homeassistant-ai/ha-mcp
+#
+# ha-mcp runs as ONE long-lived HTTP server (ha-mcp-web) on loopback, started
+# under run.sh's supervise(), and Claude Code is registered against its URL.
+# ha-mcp 9.4.0 deprecated the stdio mode used until then (ha-mcp#3259), where
+# every Claude session spawned its own server plus a settings-UI sidecar.
+#
+# run.sh sources this file and calls configure_ha_mcp_server, which uses
+# run.sh's supervise, wait_for_http and log_output_line.
 
 set -e
 
 # ha-mcp is pre-installed at build time via uv sync --locked
-HA_MCP_BIN="/opt/ha-mcp/.venv/bin/ha-mcp"
+HA_MCP_BIN="/opt/ha-mcp/.venv/bin/ha-mcp-web"
 
-# Check if ha-mcp setup should be enabled
+# Loopback only, next to ttyd's 7681. See run_ha_mcp for why it must never
+# listen on 0.0.0.0.
+HA_MCP_PORT=7682
+HA_MCP_URL="http://127.0.0.1:${HA_MCP_PORT}/mcp"
+
+# ha-mcp's settings and caches. ha-mcp detects an app container by its
+# SUPERVISOR_TOKEN and then writes them to the ROOT of /data, among this
+# app's own files; HA_MCP_CONFIG_DIR gives them a folder of their own.
+# Backups stay in /data/ha_mcp_backups, a path ha-mcp fixes for apps.
+# Both are test seams.
+HA_MCP_DATA_DIR="${HA_MCP_DATA_DIR:-/data/ha-mcp}"
+HA_MCP_LEGACY_DATA_DIR="${HA_MCP_LEGACY_DATA_DIR:-/data}"
+
+# What ha-mcp keeps in its data dir (ha_mcp/utils/data_paths.py and the
+# *_FILENAME constants), plus the stdio settings sidecar's state files.
+HA_MCP_DATA_FILES=(
+    tool_config.json tool_metadata.json feature_flags.json
+    backup_settings.json theme_prefs.json entity_visibility.json
+    approval_pin.json tool_policy.json
+    ui.url ui.pid ui.state files.lock sidecar.log settings_ui_disabled
+)
+
+# run_ha_mcp - run the server once, its output prefixed into the app log.
+# Under pipefail the pipeline's status is the server's, which supervise reports.
+#
+# The environment is the whole configuration, so this is the place to read it:
+#
+# - MCP_HOST=127.0.0.1 is load-bearing. The HTTP endpoint has no auth beyond
+#   its path, and any server-wide credential reaches Home Assistant with the
+#   app's admin token. On 0.0.0.0 (ha-mcp's default) every other container on
+#   the hassio network could drive Home Assistant through it. On loopback only
+#   processes in this container reach it, and they already hold the token.
+#   The default /mcp path is fine on loopback (ha-mcp's own docs agree).
+# - HOMEASSISTANT_TOKEN is given to this process alone. It is the Supervisor
+#   token, which every process here inherits anyway; nothing is written to disk.
+# - HA_MCP_DISABLE_SETTINGS_UI: ha-mcp-web otherwise serves an unauthenticated
+#   settings page on the same port. In app mode its handlers write
+#   /addons/self/options and can call /addons/self/restart, which here would be
+#   THIS app's options and THIS app. Nothing here needs it: in app mode ha-mcp
+#   takes feature flags and backup settings only from env vars, and with none
+#   set it runs on its defaults, which are the defaults of ha-mcp's own app
+#   (best-practice checks on, auto-backup on, read-only and redaction off).
+# - MCP_HEALTHZ: an unauthenticated GET /healthz for wait_for_http, on loopback.
+# - HA_MCP_DISABLE_UPDATE_CHECK / FASTMCP_CHECK_FOR_UPDATES: ha-mcp asks PyPI
+#   for a newer ha-mcp, and its bundled fastmcp for a newer fastmcp, at
+#   startup. When DNS is not answering yet - at boot - each lookup blocks for
+#   the resolver's ~5 s timeout. In app mode ha-mcp's check also asks
+#   Supervisor's /addons/self/info, which describes THIS app, not ha-mcp.
+#   Neither answer is useful; the image pins ha-mcp and Renovate bumps it.
+# - FASTMCP_SHOW_SERVER_BANNER: the startup banner is box art for a terminal,
+#   not for the app log.
+run_ha_mcp() {
+    HOMEASSISTANT_URL="http://supervisor/core" \
+    HOMEASSISTANT_TOKEN="${SUPERVISOR_TOKEN:-}" \
+    MCP_HOST=127.0.0.1 \
+    MCP_PORT="${HA_MCP_PORT}" \
+    MCP_SECRET_PATH=/mcp \
+    MCP_HEALTHZ=true \
+    HA_MCP_CONFIG_DIR="${HA_MCP_DATA_DIR}" \
+    HA_MCP_DISABLE_SETTINGS_UI=true \
+    HA_MCP_DISABLE_UPDATE_CHECK=true \
+    FASTMCP_CHECK_FOR_UPDATES=off \
+    FASTMCP_SHOW_SERVER_BANNER=false \
+        "$HA_MCP_BIN" 2>&1 | while IFS= read -r line; do
+            # uvicorn logs every request; a busy session is hundreds of tool
+            # calls. Only successful ones from loopback are dropped - a 4xx or
+            # 5xx still reaches the log.
+            case "$line" in
+                *'INFO:     127.0.0.1:'*'HTTP/1.1" 2'[0-9][0-9]' '*) continue ;;
+            esac
+            log_output_line "[ha-mcp] " "$line"
+        done
+}
+
+# migrate_ha_mcp_data - move ha-mcp's files from the root of /data into its
+# own folder, once. A file already in the new folder wins: the move never
+# overwrites, so a second boot, or one after a partial move, changes nothing.
+migrate_ha_mcp_data() {
+    local src="$HA_MCP_LEGACY_DATA_DIR" dst="$HA_MCP_DATA_DIR" name path moved=0
+
+    mkdir -p "$dst"
+    for path in "${HA_MCP_DATA_FILES[@]/#/$src/}" "$src"/hacs_refresh_marker_*.json; do
+        [ -f "$path" ] || continue
+        name=${path##*/}
+        [ -e "$dst/$name" ] && continue
+        if mv "$path" "$dst/$name"; then
+            moved=$((moved + 1))
+        else
+            bashio::log.warning "Could not move ${path} to ${dst}; ha-mcp will not see it"
+        fi
+    done
+    # The usage log is the one file in a subfolder. /data/logs is a generic
+    # name, so only ha-mcp's file moves, and the folder goes only if empty.
+    if [ -f "$src/logs/mcp_usage.jsonl" ] && [ ! -e "$dst/logs/mcp_usage.jsonl" ]; then
+        mkdir -p "$dst/logs"
+        if mv "$src/logs/mcp_usage.jsonl" "$dst/logs/"; then
+            moved=$((moved + 1))
+            rmdir "$src/logs" 2>/dev/null || true
+        else
+            bashio::log.warning "Could not move ${src}/logs/mcp_usage.jsonl to ${dst}/logs"
+        fi
+    fi
+    if [ "$moved" -gt 0 ]; then
+        bashio::log.info "Moved ${moved} ha-mcp settings file(s) from ${src} to ${dst}"
+    fi
+}
+
+# start_ha_mcp_server - start ha-mcp-web under supervise and wait until it
+# answers. Not fatal either way: supervise keeps retrying, and a Claude session
+# started before the server is up reconnects from /mcp.
+start_ha_mcp_server() {
+    migrate_ha_mcp_data
+
+    bashio::log.info "Starting ha-mcp on 127.0.0.1:${HA_MCP_PORT}..."
+    supervise ha-mcp run_ha_mcp &
+
+    # Before the first Claude session starts (start_web_terminal runs next):
+    # one that connects too early marks the server failed until reconnected.
+    # 60 s covers a cold Python import on a slow aarch64 board.
+    if wait_for_http "http://127.0.0.1:${HA_MCP_PORT}/healthz" 60; then
+        bashio::log.info "ha-mcp is running"
+    else
+        bashio::log.warning "ha-mcp is not answering yet - check the [ha-mcp] lines above; in Claude, /mcp reconnects once it is up"
+    fi
+}
+
+# unregister_ha_mcp - remove every registration of the server, in both scopes
+# it has ever lived in.
+#
+# The server lives in the *user* scope, so every session loads it whatever
+# working_directory it starts in. Earlier versions registered it with no
+# --scope, which is the local scope: ~/.claude.json keys that by the directory
+# claude ran in, /config, and a session started anywhere else - a subdirectory
+# of /config or a git repo inside it included - never loaded it. Such an entry
+# is a stdio one that launches ha-mcp by itself, so it goes on every path, the
+# disabled one included. It is removed by scope: with both present, a bare
+# `claude mcp remove` refuses to choose. jq looks first, so a boot with nothing
+# to migrate spends no claude call on it. HA_MCP_LEGACY_DIR is a test seam.
+#
+# The user-scope remove runs every time: `claude mcp add` will not replace an
+# existing entry, and that is also what replaces the stdio entry of earlier
+# versions with the URL one.
+#
+# Every claude call in this file runs on the boot path, ahead of
+# start_web_terminal, so none may block startup: a wedged claude binary (e.g.
+# spinning at 100% CPU on a VM whose virtual CPU masks AVX - see
+# check_cpu_capabilities in health-check.sh) would otherwise hang the app here
+# forever with no terminal ever coming up. These are local config file edits;
+# 30s is ample.
+unregister_ha_mcp() {
+    local legacy_dir="${HA_MCP_LEGACY_DIR:-/config}"
+    if jq -e --arg dir "$legacy_dir" '.projects[$dir].mcpServers["home-assistant"]' \
+        "$HOME/.claude.json" >/dev/null 2>&1; then
+        bashio::log.info "Removing ha-mcp's old registration in ${legacy_dir}'s local scope"
+        (cd "$legacy_dir" && timeout 30 claude mcp remove --scope local home-assistant) >/dev/null 2>&1 || true
+    fi
+    timeout 30 claude mcp remove --scope user home-assistant >/dev/null 2>&1 || true
+}
+
 configure_ha_mcp_server() {
     local enable_ha_mcp
     enable_ha_mcp=$(bashio::config 'enable_ha_mcp' 'true')
 
     if [ "$enable_ha_mcp" != "true" ]; then
         bashio::log.info "ha-mcp integration is disabled in configuration"
+        # Every path that starts no server removes the registration: an entry
+        # left behind would show as failed in every session (or, if it is an
+        # old stdio one, start ha-mcp anyway).
+        unregister_ha_mcp
         return 0
     fi
 
@@ -24,6 +193,7 @@ configure_ha_mcp_server() {
     if [ -z "${SUPERVISOR_TOKEN:-}" ]; then
         bashio::log.warning "SUPERVISOR_TOKEN not available - ha-mcp setup skipped"
         bashio::log.warning "MCP server requires Supervisor API access"
+        unregister_ha_mcp
         return 0
     fi
 
@@ -31,87 +201,32 @@ configure_ha_mcp_server() {
     if [ ! -x "$HA_MCP_BIN" ]; then
         bashio::log.warning "ha-mcp binary not found at ${HA_MCP_BIN} - setup skipped"
         bashio::log.warning "This may indicate a build issue. Try reinstalling the app."
+        unregister_ha_mcp
         return 0
     fi
 
-    # Configure Claude Code to use ha-mcp
-    # The MCP server will connect to Home Assistant via the Supervisor API
+    start_ha_mcp_server
+
     bashio::log.info "Configuring Claude Code MCP server for Home Assistant..."
 
-    # Remove existing ha-mcp configuration if present (to ensure clean state).
-    # Both claude calls here run on the boot path, ahead of start_web_terminal,
-    # so neither may block startup: a wedged claude binary (e.g. spinning at
-    # 100% CPU on a VM whose virtual CPU masks AVX - see check_cpu_capabilities
-    # in health-check.sh) would otherwise hang the add-on here forever with no
-    # terminal ever coming up. These are local config file edits; 30s is ample.
-    #
-    #
-    # The server lives in the *user* scope, so every session loads it whatever
-    # working_directory it starts in. Earlier versions registered it with no
-    # --scope, which is the local scope: ~/.claude.json keys that by the
-    # directory claude ran in, /config, and a session started anywhere else -
-    # a subdirectory of /config or a git repo inside it included - never loaded
-    # it. That entry is removed here, by scope: with both present, a bare
-    # `claude mcp remove` refuses to choose. jq looks first, so a boot with
-    # nothing to migrate spends no claude call on it. The user-scope remove
-    # must stay too: `claude mcp add` will not replace an existing entry.
-    # HA_MCP_LEGACY_DIR is a test seam.
-    local legacy_dir="${HA_MCP_LEGACY_DIR:-/config}"
-    if jq -e --arg dir "$legacy_dir" '.projects[$dir].mcpServers["home-assistant"]' \
-        "$HOME/.claude.json" >/dev/null 2>&1; then
-        bashio::log.info "Moving ha-mcp from ${legacy_dir}'s local scope to the user scope"
-        (cd "$legacy_dir" && timeout 30 claude mcp remove --scope local home-assistant) >/dev/null 2>&1 || true
-    fi
-    timeout 30 claude mcp remove --scope user home-assistant >/dev/null 2>&1 || true
+    unregister_ha_mcp
 
-    # Add ha-mcp as MCP server using pre-installed binary
-    # Environment variables:
-    #   HOMEASSISTANT_URL: Internal Supervisor API endpoint
-    #   HOMEASSISTANT_TOKEN: Supervisor token for authentication
-    #
-    # No skills switch: ha-mcp registers its bundled skills unconditionally
-    # (skill:// resources, the MCP Skills extension and ha_get_skill_guide).
-    # The ENABLE_SKILLS / ENABLE_SKILLS_AS_TOOLS variables once passed here
-    # are read by no ha-mcp release from 9.3.0 on.
-    #
-    # HOMEASSISTANT_TOKEN is stored as the literal string ${SUPERVISOR_TOKEN} --
-    # the single quotes are deliberate, so this shell does NOT expand it. Claude
-    # Code expands ${VAR} from its own environment when it launches the MCP
-    # server, which keeps the live Supervisor credential out of the on-disk MCP
-    # config under $HOME (/data/home/.claude.json) and therefore out of every
-    # Home Assistant backup. Double quotes here wrote the token verbatim into
-    # /data, against this repo's own credential-handling convention.
-    #
-    # The token is present where it is actually needed: run.sh runs under
-    # with-contenv, so SUPERVISOR_TOKEN is in the environment the tmux server,
-    # ttyd and claude inherit, and tmux.conf lists it in update-environment so
-    # re-attached sessions keep it.
-    #
-    # HA_MCP_DISABLE_UPDATE_CHECK / FASTMCP_CHECK_FOR_UPDATES: ha-mcp asks PyPI
-    # for a newer ha-mcp, and its bundled fastmcp for a newer fastmcp, BEFORE it
-    # answers Claude's MCP handshake. When DNS is not answering yet - at boot -
-    # each lookup blocks for the resolver's ~5 s timeout (httpx's own timeout
-    # does not cover name resolution), which on a slow box pushed startup past
-    # Claude Code's 30 s MCP timeout: the server came up "failed" until
-    # reconnected from /mcp. Neither answer is useful here; the image pins
-    # ha-mcp and Renovate bumps it.
-    # shellcheck disable=SC2016  # the literal ${SUPERVISOR_TOKEN} is the point
-    if timeout 30 claude mcp add --scope user home-assistant \
-        --env "HOMEASSISTANT_URL=http://supervisor/core" \
-        --env 'HOMEASSISTANT_TOKEN=${SUPERVISOR_TOKEN}' \
-        --env "HA_MCP_DISABLE_UPDATE_CHECK=true" \
-        --env "FASTMCP_CHECK_FOR_UPDATES=off" \
-        -- "$HA_MCP_BIN"; then
+    # The entry is a loopback URL and nothing else: no token, no header, no
+    # environment. The credential lives only in the server process (run_ha_mcp).
+    if timeout 30 claude mcp add --scope user --transport http home-assistant "$HA_MCP_URL"; then
         bashio::log.info "ha-mcp configured successfully!"
         bashio::log.info "Claude Code now has access to Home Assistant via MCP"
         bashio::log.info "Available tools: entity control, automations, scripts, history, and more"
     else
         bashio::log.warning "Failed to configure ha-mcp - continuing without MCP integration"
-        bashio::log.warning "You can manually run: claude mcp add --scope user home-assistant --env HOMEASSISTANT_URL=http://supervisor/core --env 'HOMEASSISTANT_TOKEN=\${SUPERVISOR_TOKEN}' -- ${HA_MCP_BIN}"
+        bashio::log.warning "You can manually run: claude mcp add --scope user --transport http home-assistant ${HA_MCP_URL}"
     fi
 }
 
-# Run setup if executed directly
+# Sourced by run.sh, which supplies supervise, wait_for_http and log_output_line
+# and owns the server's lifetime. Run on its own, refuse rather than start a
+# second server outside run.sh's supervision.
 if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
-    configure_ha_mcp_server
+    echo "setup-ha-mcp.sh is sourced by run.sh at startup; restart the app to restart ha-mcp" >&2
+    exit 1
 fi

@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Unit tests for claude-terminal/scripts/setup-ha-mcp.sh: what it registers
-# with `claude mcp add`, with the claude CLI stubbed to record its arguments.
+# Unit tests for claude-terminal/scripts/setup-ha-mcp.sh: how it starts the
+# ha-mcp HTTP server, moves its settings, and registers it with Claude Code,
+# with the claude CLI and run.sh's helpers stubbed.
 #
 # setup-ha-mcp.sh guards its entrypoint with a BASH_SOURCE check, so sourcing
-# it here defines configure_ha_mcp_server without running it.
+# it here defines its functions without running anything.
 
 # shellcheck source=tests/lib.sh
 . "$(dirname -- "${BASH_SOURCE[0]}")/lib.sh"
@@ -27,20 +28,27 @@ printf '%s %s %s %s @%s\n' "\$1" "\$2" "\$3" "\$4" "\$(pwd)" >> "$stubs/claude.c
 EOF
 chmod +x "$stubs/claude"
 
-fake_bin=$(new_tmpdir)/ha-mcp
+# run.sh's helpers, which setup-ha-mcp.sh uses when run.sh sources it.
+# supervise records what it was asked to run instead of running it forever.
+supervise() { printf '%s\n' "$*" >> "$stubs/supervise.calls"; }
+wait_for_http() { printf '%s\n' "$*" >> "$stubs/wait.calls"; return "${WAIT_STATUS:-0}"; }
+log_output_line() { printf '%s%s\n' "$1" "$2"; }
+
+fake_bin=$(new_tmpdir)/ha-mcp-web
 : > "$fake_bin" && chmod +x "$fake_bin"
 
 legacy_dir=$(cd "$(new_tmpdir)" && pwd -P)
 
 # register [claude.json] - run the setup from / (as run.sh's boot does) with a
-# fresh HOME, seeded with <claude.json> as ~/.claude.json when given.
+# fresh HOME and data dirs, seeded with <claude.json> as ~/.claude.json.
 register() {
     local home
     home=$(new_tmpdir)
     [ -n "${1:-}" ] && printf '%s\n' "$1" > "$home/.claude.json"
-    rm -f "$stubs/claude.log" "$stubs/claude.calls"
+    rm -f "$stubs/claude.log" "$stubs/claude.calls" "$stubs/supervise.calls" "$stubs/wait.calls"
     ( cd /; PATH="$stubs:$PATH"; HOME="$home"; HA_MCP_BIN="$fake_bin"
-      SUPERVISOR_TOKEN=live-token HA_MCP_LEGACY_DIR="$legacy_dir"
+      HA_MCP_DATA_DIR="$home/ha-mcp"; HA_MCP_LEGACY_DATA_DIR="$home"
+      SUPERVISOR_TOKEN=${TOKEN-live-token} HA_MCP_LEGACY_DIR="$legacy_dir"
       configure_ha_mcp_server ) 2>/dev/null
 }
 registered() { cat "$stubs/claude.log" 2>/dev/null; }
@@ -55,28 +63,30 @@ reset_config
 register
 added=$(registered)
 assert_contains "the server is registered with claude mcp add" "$added" "add"
-assert_contains "pointing at the image's ha-mcp binary" "$added" "$fake_bin"
-assert_contains "with the Supervisor's Core API URL" "$added" "HOMEASSISTANT_URL=http://supervisor/core"
+assert_contains "over HTTP" "$added" "$(printf -- '--transport\nhttp')"
+assert_contains "at the loopback server's URL" "$added" "http://127.0.0.1:7682/mcp"
 
 # The user scope, so a session loads it whatever working_directory it starts
-# in. The old entry is removed first: `claude mcp add` will not replace one.
+# in. The old entry is removed first: `claude mcp add` will not replace one,
+# and that is also what replaces the stdio entry of earlier versions.
 assert_eq "it is replaced in the user scope, so every session loads it" \
     "$(printf 'mcp remove --scope user @/\nmcp add --scope user @/')" "$(calls)"
 
-# The live token stays out of ~/.claude.json (and so out of every backup):
-# claude expands ${SUPERVISOR_TOKEN} from its own environment at launch.
-# shellcheck disable=SC2016  # the literal ${SUPERVISOR_TOKEN} is the point
-assert_contains "the token is registered as the unexpanded variable" "$added" 'HOMEASSISTANT_TOKEN=${SUPERVISOR_TOKEN}'
-assert_not_contains "never as its value" "$added" "live-token"
+# The entry is a URL and nothing else: the credential lives only in the
+# server process, never in ~/.claude.json (and so never in a backup).
+assert_not_contains "no environment is registered" "$added" "--env"
+assert_not_contains "no header is registered" "$added" "--header"
+assert_not_contains "the token never reaches the registration" "$added" "live-token"
+assert_not_contains "not even as a variable" "$added" "SUPERVISOR_TOKEN"
 
-# ha-mcp checks PyPI for a newer ha-mcp, and its bundled fastmcp for a newer
-# fastmcp, before it answers Claude's MCP handshake. Each lookup blocks for the
-# resolver's ~5 s timeout when DNS is not answering yet, as at boot: that alone
-# added ~10 s to startup, which pushed a slow box past Claude Code's 30 s MCP
-# startup timeout, so the server came up "failed" until reconnected. Both
-# checks are pointless here anyway: the image pins ha-mcp and Renovate bumps it.
-assert_contains "ha-mcp's own update check is off" "$added" "HA_MCP_DISABLE_UPDATE_CHECK=true"
-assert_contains "and the bundled fastmcp's" "$added" "FASTMCP_CHECK_FOR_UPDATES=off"
+assert_eq "the server is started under supervise" "ha-mcp run_ha_mcp" \
+    "$(cat "$stubs/supervise.calls" 2>/dev/null)"
+assert_eq "and awaited on its health route before the terminal starts" \
+    "http://127.0.0.1:7682/healthz 60" "$(cat "$stubs/wait.calls" 2>/dev/null)"
+
+reset_config
+WAIT_STATUS=1 register
+assert_contains "a server that is not up yet is still registered" "$(calls)" "mcp add --scope user"
 
 # Earlier versions registered it with no --scope: the local scope, keyed by
 # the directory claude ran in. Visible only to sessions started in exactly that
@@ -98,9 +108,117 @@ register "not json"
 assert_eq "an unreadable ~/.claude.json does not stop the registration" \
     "$(printf 'mcp remove --scope user @/\nmcp add --scope user @/')" "$(calls)"
 
+# Disabled, no server runs, so an entry left behind would show as failed in
+# every session: it is removed.
 reset_config
 set_config enable_ha_mcp "false"
 register
-assert_eq "enable_ha_mcp false registers nothing" "" "$(registered)"
+assert_eq "enable_ha_mcp false removes the registration" "mcp remove --scope user @/" "$(calls)"
+assert_eq "and starts no server" "" "$(cat "$stubs/supervise.calls" 2>/dev/null)"
+
+reset_config
+set_config enable_ha_mcp "false"
+register "{\"projects\":{\"$legacy_dir\":{\"mcpServers\":{\"home-assistant\":{}}}}}"
+assert_eq "disabled, an old local-scope stdio entry is removed too, or it would start ha-mcp" \
+    "$(printf 'mcp remove --scope local @%s\nmcp remove --scope user @/' "$legacy_dir")" "$(calls)"
+
+reset_config
+TOKEN="" register
+assert_eq "without a Supervisor token, an earlier registration is removed and none added" \
+    "mcp remove --scope user @/" "$(calls)"
+assert_eq "and no server is started" "" "$(cat "$stubs/supervise.calls" 2>/dev/null)"
+
+reset_config
+real_fake_bin=$fake_bin; fake_bin=/nonexistent/ha-mcp-web
+register
+fake_bin=$real_fake_bin
+assert_eq "without the server binary, likewise" "mcp remove --scope user @/" "$(calls)"
+assert_eq "and nothing is started" "" "$(cat "$stubs/supervise.calls" 2>/dev/null)"
+
+# ---------------------------------------------------------------------------
+# run_ha_mcp
+# ---------------------------------------------------------------------------
+printf '\n%s\n' "run_ha_mcp"
+
+# A server stub that reports the environment it was given, then logs like
+# uvicorn does.
+env_bin=$(new_tmpdir)/ha-mcp-web
+cat > "$env_bin" <<'EOF'
+#!/bin/sh
+for v in HOMEASSISTANT_URL HOMEASSISTANT_TOKEN MCP_HOST MCP_PORT MCP_SECRET_PATH \
+         MCP_HEALTHZ HA_MCP_CONFIG_DIR HA_MCP_DISABLE_SETTINGS_UI \
+         HA_MCP_DISABLE_UPDATE_CHECK FASTMCP_CHECK_FOR_UPDATES; do
+    eval "printf '%s=%s\n' $v \"\${$v-UNSET}\""
+done
+echo '2026-12-04 16:59:50 INFO:     127.0.0.1:40918 - "POST /mcp HTTP/1.1" 200 OK'
+echo '2026-12-04 16:59:50 INFO:     127.0.0.1:40906 - "GET /mcp/settings HTTP/1.1" 404 Not Found'
+echo '2026-12-04 16:59:50 ha_mcp.server INFO: started'
+EOF
+chmod +x "$env_bin"
+
+out=$(HA_MCP_BIN="$env_bin" HA_MCP_DATA_DIR=/data/ha-mcp SUPERVISOR_TOKEN=live-token run_ha_mcp)
+assert_contains "it listens on loopback only" "$out" "[ha-mcp] MCP_HOST=127.0.0.1"
+assert_contains "on its own port" "$out" "[ha-mcp] MCP_PORT=7682"
+assert_contains "reaches Core through the Supervisor proxy" "$out" "[ha-mcp] HOMEASSISTANT_URL=http://supervisor/core"
+assert_contains "with the Supervisor token" "$out" "[ha-mcp] HOMEASSISTANT_TOKEN=live-token"
+assert_contains "its settings page is off" "$out" "[ha-mcp] HA_MCP_DISABLE_SETTINGS_UI=true"
+assert_contains "its health route is on" "$out" "[ha-mcp] MCP_HEALTHZ=true"
+assert_contains "its state goes to its own folder" "$out" "[ha-mcp] HA_MCP_CONFIG_DIR=/data/ha-mcp"
+assert_contains "ha-mcp's update check is off" "$out" "[ha-mcp] HA_MCP_DISABLE_UPDATE_CHECK=true"
+assert_contains "and fastmcp's" "$out" "[ha-mcp] FASTMCP_CHECK_FOR_UPDATES=off"
+assert_not_contains "a successful request is not logged" "$out" '"POST /mcp HTTP/1.1" 200'
+assert_contains "a failed one is" "$out" '"GET /mcp/settings HTTP/1.1" 404'
+assert_contains "and the server's own lines are" "$out" "[ha-mcp] 2026-12-04 16:59:50 ha_mcp.server INFO: started"
+
+# ---------------------------------------------------------------------------
+# migrate_ha_mcp_data
+# ---------------------------------------------------------------------------
+printf '\n%s\n' "migrate_ha_mcp_data"
+
+old=$(new_tmpdir)
+new="$old/ha-mcp"
+echo tools > "$old/tool_config.json"
+echo pid > "$old/ui.pid"
+echo marker > "$old/hacs_refresh_marker_abc.json"
+echo app > "$old/options.json"
+mkdir -p "$old/logs" && echo usage > "$old/logs/mcp_usage.jsonl"
+
+HA_MCP_LEGACY_DATA_DIR="$old" HA_MCP_DATA_DIR="$new" migrate_ha_mcp_data 2>/dev/null
+assert_eq "a settings file moves to ha-mcp's folder" "tools" "$(cat "$new/tool_config.json" 2>/dev/null)"
+assert_eq "and leaves the root of /data" "no" "$([ -e "$old/tool_config.json" ] && echo yes || echo no)"
+assert_eq "the stdio sidecar's state moves too" "pid" "$(cat "$new/ui.pid" 2>/dev/null)"
+assert_eq "HACS refresh markers move" "marker" "$(cat "$new/hacs_refresh_marker_abc.json" 2>/dev/null)"
+assert_eq "the usage log moves" "usage" "$(cat "$new/logs/mcp_usage.jsonl" 2>/dev/null)"
+assert_eq "and its emptied logs folder goes" "no" "$([ -d "$old/logs" ] && echo yes || echo no)"
+assert_eq "the app's own files stay" "app" "$(cat "$old/options.json" 2>/dev/null)"
+
+old=$(new_tmpdir)
+new="$old/ha-mcp"
+mkdir -p "$new" "$old/logs"
+echo stale > "$old/tool_config.json"
+echo current > "$new/tool_config.json"
+echo usage > "$old/logs/mcp_usage.jsonl"
+echo other > "$old/logs/other.log"
+HA_MCP_LEGACY_DATA_DIR="$old" HA_MCP_DATA_DIR="$new" migrate_ha_mcp_data 2>/dev/null
+assert_eq "a file already in the new folder is never overwritten" "current" "$(cat "$new/tool_config.json")"
+assert_eq "and the old copy is left alone" "stale" "$(cat "$old/tool_config.json")"
+assert_eq "a logs folder with other files stays" "other" "$(cat "$old/logs/other.log" 2>/dev/null)"
+
+# A move that fails is reported, not silently skipped. A read-only folder
+# stands in for the failure; root ignores the mode, so skip under root.
+if [ "$(id -u)" != 0 ]; then
+    old=$(new_tmpdir)
+    new="$old/ha-mcp"
+    mkdir -p "$new" && echo tools > "$old/tool_config.json" && chmod 555 "$new"
+    warned=$(HA_MCP_LEGACY_DATA_DIR="$old" HA_MCP_DATA_DIR="$new" migrate_ha_mcp_data 2>&1)
+    chmod 755 "$new"
+    assert_contains "a move that fails is reported" "$warned" "Could not move $old/tool_config.json"
+    assert_eq "and the file is left where it was" "tools" "$(cat "$old/tool_config.json" 2>/dev/null)"
+fi
+
+old=$(new_tmpdir)
+new="$old/ha-mcp"
+HA_MCP_LEGACY_DATA_DIR="$old" HA_MCP_DATA_DIR="$new" migrate_ha_mcp_data 2>/dev/null
+assert_eq "with nothing to move, the folder is still created" "yes" "$([ -d "$new" ] && echo yes || echo no)"
 
 finish_suite
