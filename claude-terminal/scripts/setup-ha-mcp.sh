@@ -78,15 +78,36 @@ run_ha_mcp() {
     HA_MCP_DISABLE_UPDATE_CHECK=true \
     FASTMCP_CHECK_FOR_UPDATES=off \
     FASTMCP_SHOW_SERVER_BANNER=false \
-        "$HA_MCP_BIN" 2>&1 | while IFS= read -r line; do
-            # uvicorn logs every request; a busy session is hundreds of tool
-            # calls. Only successful ones from loopback are dropped - a 4xx or
-            # 5xx still reaches the log.
-            case "$line" in
-                *'INFO:     127.0.0.1:'*'HTTP/1.1" 2'[0-9][0-9]' '*) continue ;;
-            esac
-            log_output_line "[ha-mcp] " "$line"
-        done
+        "$HA_MCP_BIN" 2>&1 | ha_mcp_log_filter
+}
+
+# ha_mcp_log_filter - pass ha-mcp's output into the app log without the lines
+# every tool call repeats. A busy session is hundreds of tool calls, and on a
+# live install a handful of them logged a dozen such lines.
+#
+# Dropped, all at INFO and all for something that worked:
+# - uvicorn's access line for each MCP request from loopback answered 2xx
+# - httpx's line for each Home Assistant or Supervisor request answered 2xx
+# - the WebSocket connect / authenticated / disconnected lines most tool
+#   calls open and close, except the first authentication of each server run,
+#   kept as the boot log's proof that ha-mcp reached Home Assistant
+#
+# Anything else passes: a 3xx/4xx/5xx, a failed WebSocket connection (ERROR),
+# a warning, and every other INFO line.
+ha_mcp_log_filter() {
+    local line ws_seen=false
+    while IFS= read -r line; do
+        case "$line" in
+            *'INFO:     127.0.0.1:'*'HTTP/1.1" 2'[0-9][0-9]' '*) continue ;;
+            *' httpx INFO: HTTP Request: '*'"HTTP/1.1 2'[0-9][0-9]' '*) continue ;;
+            *'websocket_client INFO: Connecting to Home Assistant WebSocket: '*) continue ;;
+            *'websocket_client INFO: WebSocket disconnected') continue ;;
+            *'websocket_client INFO: WebSocket connected and authenticated successfully')
+                [ "$ws_seen" = true ] && continue
+                ws_seen=true ;;
+        esac
+        log_output_line "[ha-mcp] " "$line"
+    done
 }
 
 # migrate_ha_mcp_data - move ha-mcp's files from the root of /data into its

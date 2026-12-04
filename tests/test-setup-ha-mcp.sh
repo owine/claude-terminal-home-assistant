@@ -171,6 +171,45 @@ assert_contains "a failed one is" "$out" '"GET /mcp/settings HTTP/1.1" 404'
 assert_contains "and the server's own lines are" "$out" "[ha-mcp] 2026-12-04 16:59:50 ha_mcp.server INFO: started"
 
 # ---------------------------------------------------------------------------
+# ha_mcp_log_filter
+# ---------------------------------------------------------------------------
+printf '\n%s\n' "ha_mcp_log_filter"
+
+# Lines as a live install (aarch64, Core 2026.12, ha-mcp 9.4.0) logged them
+# during a few tool calls, in order.
+filtered=$(ha_mcp_log_filter <<'EOF'
+2026-12-04 12:09:09 ha_mcp.client.websocket_client INFO: Connecting to Home Assistant WebSocket: ws://supervisor/core/websocket
+2026-12-04 12:09:09 httpx INFO: HTTP Request: GET http://supervisor/core/api/config "HTTP/1.1 200 OK"
+2026-12-04 12:09:09 ha_mcp.client.websocket_client INFO: WebSocket connected and authenticated successfully
+2026-12-04 12:09:09 ha_mcp.client.websocket_client INFO: WebSocket disconnected
+2026-12-04 12:11:09 httpx INFO: HTTP Request: GET http://supervisor/core/api/states/sensor.outdoor_temperature "HTTP/1.1 200 OK"
+2026-12-04 12:11:34 ha_mcp.client.websocket_client INFO: Connecting to Home Assistant WebSocket: ws://supervisor/core/websocket
+2026-12-04 12:11:34 ha_mcp.client.websocket_client INFO: WebSocket connected and authenticated successfully
+2026-12-04 12:11:34 ha_mcp.client.websocket_client INFO: WebSocket disconnected
+2026-12-04 12:11:34 httpx INFO: HTTP Request: GET http://supervisor/core/api/config/automation/config/vacation_thermostat_preset_mismatch_clear "HTTP/1.1 404 Not Found"
+2026-12-04 12:11:45 httpx INFO: HTTP Request: GET http://0f1cc410-puppet:10000/lovelace/0?viewport=402x700&zoom=1.0&wait=2500&format=jpeg "HTTP/1.1 200 OK"
+2026-12-04 12:11:46 ha_mcp.client.websocket_client ERROR: WebSocket connection failed: [Errno -2] Name does not resolve
+2026-12-04 12:11:47 INFO:     127.0.0.1:40918 - "POST /mcp HTTP/1.1" 200 OK
+2026-12-04 12:11:47 INFO:     127.0.0.1:40906 - "GET /mcp/settings HTTP/1.1" 404 Not Found
+2026-12-04 12:11:48 ha_mcp.app_discovery WARNING: Could not announce this server to Home Assistant: FileNotFoundError(2, 'No such file or directory')
+2026-12-04 12:11:48 ha_mcp.server INFO: Registered bundled skills as MCP resources
+EOF
+)
+assert_not_contains "a successful Home Assistant request is not logged" "$filtered" "sensor.outdoor_temperature"
+assert_not_contains "nor one to another app" "$filtered" "0f1cc410-puppet"
+assert_contains "a failed one is" "$filtered" '"HTTP/1.1 404 Not Found"'
+assert_not_contains "WebSocket connects are not logged" "$filtered" "Connecting to Home Assistant WebSocket"
+assert_not_contains "nor disconnects" "$filtered" "WebSocket disconnected"
+assert_eq "only the first authentication is, as proof ha-mcp reached Home Assistant" "1" \
+    "$(grep -c 'WebSocket connected and authenticated successfully' <<<"$filtered")"
+assert_contains "a failed WebSocket connection is" "$filtered" "[ha-mcp] 2026-12-04 12:11:46 ha_mcp.client.websocket_client ERROR: WebSocket connection failed"
+assert_not_contains "a successful MCP request is not logged" "$filtered" '"POST /mcp HTTP/1.1" 200'
+assert_contains "a failed one is" "$filtered" '"GET /mcp/settings HTTP/1.1" 404'
+assert_contains "warnings are" "$filtered" "app_discovery WARNING"
+assert_contains "and other INFO lines are" "$filtered" "[ha-mcp] 2026-12-04 12:11:48 ha_mcp.server INFO: Registered bundled skills"
+assert_eq "15 lines in, 6 out" "6" "$(grep -c . <<<"$filtered")"
+
+# ---------------------------------------------------------------------------
 # migrate_ha_mcp_data
 # ---------------------------------------------------------------------------
 printf '\n%s\n' "migrate_ha_mcp_data"
