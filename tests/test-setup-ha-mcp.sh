@@ -175,9 +175,11 @@ assert_contains "and the server's own lines are" "$out" "[ha-mcp] 2026-12-04 16:
 # ---------------------------------------------------------------------------
 printf '\n%s\n' "ha_mcp_log_filter"
 
-# Lines as a live install (aarch64, Core 2026.12, ha-mcp 9.4.0) logged them
-# during a few tool calls, in order.
+# Lines a live install (aarch64, Core 2026.12, ha-mcp 9.4.0) logged during a
+# few tool calls, plus failure cases written to look like them.
 filtered=$(ha_mcp_log_filter <<'EOF'
+2026-12-04 12:09:08 ha_mcp.client.rest_client INFO: Initialized Home Assistant client for http://supervisor/core
+2026-12-04 12:09:08 ha_mcp.client.rest_client INFO: Initialized Home Assistant client for http://supervisor/core
 2026-12-04 12:09:09 ha_mcp.client.websocket_client INFO: Connecting to Home Assistant WebSocket: ws://supervisor/core/websocket
 2026-12-04 12:09:09 httpx INFO: HTTP Request: GET http://supervisor/core/api/config "HTTP/1.1 200 OK"
 2026-12-04 12:09:09 ha_mcp.client.websocket_client INFO: WebSocket connected and authenticated successfully
@@ -186,6 +188,7 @@ filtered=$(ha_mcp_log_filter <<'EOF'
 2026-12-04 12:11:34 ha_mcp.client.websocket_client INFO: Connecting to Home Assistant WebSocket: ws://supervisor/core/websocket
 2026-12-04 12:11:34 ha_mcp.client.websocket_client INFO: WebSocket connected and authenticated successfully
 2026-12-04 12:11:34 ha_mcp.client.websocket_client INFO: WebSocket disconnected
+2026-12-04 12:11:35 ha_mcp.client.rest_client INFO: Initialized Home Assistant client for http://supervisor/core
 2026-12-04 12:11:34 httpx INFO: HTTP Request: GET http://supervisor/core/api/config/automation/config/vacation_thermostat_preset_mismatch_clear "HTTP/1.1 404 Not Found"
 2026-12-04 12:11:45 httpx INFO: HTTP Request: GET http://0f1cc410-puppet:10000/lovelace/0?viewport=402x700&zoom=1.0&wait=2500&format=jpeg "HTTP/1.1 200 OK"
 2026-12-04 12:11:46 ha_mcp.client.websocket_client ERROR: WebSocket connection failed: [Errno -2] Name does not resolve
@@ -204,12 +207,16 @@ assert_eq "only one authentication is logged" "1" \
     "$(grep -c 'WebSocket connected and authenticated successfully' <<<"$filtered")"
 assert_contains "the first one, at boot, as proof ha-mcp reached Home Assistant" "$filtered" \
     "[ha-mcp] 2026-12-04 12:09:09 ha_mcp.client.websocket_client INFO: WebSocket connected and authenticated successfully"
+assert_eq "only one REST client line is logged" "1" \
+    "$(grep -c 'Initialized Home Assistant client' <<<"$filtered")"
+assert_contains "the first one" "$filtered" \
+    "[ha-mcp] 2026-12-04 12:09:08 ha_mcp.client.rest_client INFO: Initialized"
 assert_contains "a failed WebSocket connection is" "$filtered" "[ha-mcp] 2026-12-04 12:11:46 ha_mcp.client.websocket_client ERROR: WebSocket connection failed"
 assert_not_contains "a successful MCP request is not logged" "$filtered" '"POST /mcp HTTP/1.1" 200'
 assert_contains "a failed one is" "$filtered" '"GET /mcp/settings HTTP/1.1" 404'
 assert_contains "warnings are" "$filtered" "app_discovery WARNING"
 assert_contains "and other INFO lines are" "$filtered" "[ha-mcp] 2026-12-04 12:11:48 ha_mcp.server INFO: Registered bundled skills"
-assert_eq "15 lines in, 6 out" "6" "$(grep -c . <<<"$filtered")"
+assert_eq "18 lines in, 7 out" "7" "$(grep -c . <<<"$filtered")"
 
 # ---------------------------------------------------------------------------
 # migrate_ha_mcp_data

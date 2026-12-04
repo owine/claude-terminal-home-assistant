@@ -91,11 +91,13 @@ run_ha_mcp() {
 # - the WebSocket connect / authenticated / disconnected lines most tool
 #   calls open and close, except the first authentication of each server run,
 #   kept as the boot log's proof that ha-mcp reached Home Assistant
+# - the REST client's "Initialized" line, logged three times at startup,
+#   except the first of each server run
 #
 # Anything else passes: a 3xx/4xx/5xx, a failed WebSocket connection (ERROR),
 # a warning, and every other INFO line.
 ha_mcp_log_filter() {
-    local line ws_seen=false
+    local line ws_seen=false rest_seen=false
     while IFS= read -r line; do
         case "$line" in
             *'INFO:     127.0.0.1:'*'HTTP/1.1" 2'[0-9][0-9]' '*) continue ;;
@@ -105,6 +107,9 @@ ha_mcp_log_filter() {
             *'websocket_client INFO: WebSocket connected and authenticated successfully')
                 [ "$ws_seen" = true ] && continue
                 ws_seen=true ;;
+            *'rest_client INFO: Initialized Home Assistant client for '*)
+                [ "$rest_seen" = true ] && continue
+                rest_seen=true ;;
         esac
         log_output_line "[ha-mcp] " "$line"
     done
