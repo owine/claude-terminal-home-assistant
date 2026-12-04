@@ -1,5 +1,29 @@
 # Changelog
 
+## [3.6.1](https://github.com/owine/claude-terminal-home-assistant/compare/v3.6.0...v3.6.1) (2026-12-04)
+
+**1 bug fix**
+
+### 🐛 Bug Fixes
+
+- keep ha-mcp's per-request log lines out of the app log ([#637](https://github.com/owine/claude-terminal-home-assistant/issues/637))
+
+<!-- bundled-versions -->
+### Bundled versions
+
+| Component | Version |
+|---|---|
+| Claude Code | 2.1.332 ¹ |
+| ha-mcp | 9.4.0 |
+| ttyd | 1.7.7 |
+| tmux | 3.7c |
+| Node.js | 24.22.3 |
+| GitHub CLI | 2.106.1 |
+| Home Assistant CLI | 6.1.1 |
+| uv | 0.13.13 |
+
+¹ Claude Code updates itself on a running install; this is the version the image starts with.
+
 ## [3.6.0](https://github.com/owine/claude-terminal-home-assistant/compare/v3.5.2...v3.6.0) (2026-12-04)
 
 > **Requires Home Assistant 2026.12.** ha-mcp now runs as one background server shared by every Claude session. If Claude shows `home-assistant` as failed right after an update, run `/mcp` and reconnect.
