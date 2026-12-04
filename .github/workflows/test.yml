@@ -222,6 +222,20 @@ jobs:
           fi
           echo "tempio: absent, as intended"
 
+          # ha-mcp runs as one loopback HTTP server (setup-ha-mcp.sh). The fake
+          # token takes boot down that path; Core is unreachable here, which
+          # the server tolerates. Its settings page must be off: in an app
+          # container it would edit this app's options. The registration must
+          # carry the URL alone - no token, no environment.
+          docker exec smoke-test curl -sf --max-time 5 http://127.0.0.1:7682/healthz > /dev/null \
+            || { echo "ERROR: ha-mcp is not answering on 127.0.0.1:7682"; exit 1; }
+          SETTINGS_CODE=$(docker exec smoke-test curl -s -o /dev/null -w "%{http_code}" --max-time 5 http://127.0.0.1:7682/mcp/settings || true)
+          [ "$SETTINGS_CODE" = "404" ] || { echo "ERROR: ha-mcp settings page answered HTTP $SETTINGS_CODE, want 404"; exit 1; }
+          ENTRY=$(docker exec smoke-test jq -c '.mcpServers["home-assistant"]' /data/home/.claude.json)
+          [ "$ENTRY" = '{"type":"http","url":"http://127.0.0.1:7682/mcp"}' ] \
+            || { echo "ERROR: unexpected ha-mcp registration: $ENTRY"; exit 1; }
+          echo "ha-mcp: serving on loopback, settings page off, registered by URL"
+
           # Verify wrapper returns HTTP 200 — proves the Node service started
           WRAP_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:7680/)
           [ "$WRAP_CODE" = "200" ] || { echo "ERROR: wrapper returned HTTP $WRAP_CODE"; exit 1; }
