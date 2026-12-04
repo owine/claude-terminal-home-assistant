@@ -117,9 +117,23 @@ assert_eq "enable_ha_mcp false removes the registration" "mcp remove --scope use
 assert_eq "and starts no server" "" "$(cat "$stubs/supervise.calls" 2>/dev/null)"
 
 reset_config
+set_config enable_ha_mcp "false"
+register "{\"projects\":{\"$legacy_dir\":{\"mcpServers\":{\"home-assistant\":{}}}}}"
+assert_eq "disabled, an old local-scope stdio entry is removed too, or it would start ha-mcp" \
+    "$(printf 'mcp remove --scope local @%s\nmcp remove --scope user @/' "$legacy_dir")" "$(calls)"
+
+reset_config
 TOKEN="" register
-assert_eq "without a Supervisor token nothing is registered" "" "$(calls)"
-assert_eq "or started" "" "$(cat "$stubs/supervise.calls" 2>/dev/null)"
+assert_eq "without a Supervisor token, an earlier registration is removed and none added" \
+    "mcp remove --scope user @/" "$(calls)"
+assert_eq "and no server is started" "" "$(cat "$stubs/supervise.calls" 2>/dev/null)"
+
+reset_config
+real_fake_bin=$fake_bin; fake_bin=/nonexistent/ha-mcp-web
+register
+fake_bin=$real_fake_bin
+assert_eq "without the server binary, likewise" "mcp remove --scope user @/" "$(calls)"
+assert_eq "and nothing is started" "" "$(cat "$stubs/supervise.calls" 2>/dev/null)"
 
 # ---------------------------------------------------------------------------
 # run_ha_mcp
@@ -189,6 +203,18 @@ HA_MCP_LEGACY_DATA_DIR="$old" HA_MCP_DATA_DIR="$new" migrate_ha_mcp_data 2>/dev/
 assert_eq "a file already in the new folder is never overwritten" "current" "$(cat "$new/tool_config.json")"
 assert_eq "and the old copy is left alone" "stale" "$(cat "$old/tool_config.json")"
 assert_eq "a logs folder with other files stays" "other" "$(cat "$old/logs/other.log" 2>/dev/null)"
+
+# A move that fails is reported, not silently skipped. A read-only folder
+# stands in for the failure; root ignores the mode, so skip under root.
+if [ "$(id -u)" != 0 ]; then
+    old=$(new_tmpdir)
+    new="$old/ha-mcp"
+    mkdir -p "$new" && echo tools > "$old/tool_config.json" && chmod 555 "$new"
+    warned=$(HA_MCP_LEGACY_DATA_DIR="$old" HA_MCP_DATA_DIR="$new" migrate_ha_mcp_data 2>&1)
+    chmod 755 "$new"
+    assert_contains "a move that fails is reported" "$warned" "Could not move $old/tool_config.json"
+    assert_eq "and the file is left where it was" "tools" "$(cat "$old/tool_config.json" 2>/dev/null)"
+fi
 
 old=$(new_tmpdir)
 new="$old/ha-mcp"

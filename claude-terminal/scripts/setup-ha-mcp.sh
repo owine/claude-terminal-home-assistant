@@ -100,14 +100,22 @@ migrate_ha_mcp_data() {
         [ -f "$path" ] || continue
         name=${path##*/}
         [ -e "$dst/$name" ] && continue
-        mv "$path" "$dst/$name" && moved=$((moved + 1))
+        if mv "$path" "$dst/$name"; then
+            moved=$((moved + 1))
+        else
+            bashio::log.warning "Could not move ${path} to ${dst}; ha-mcp will not see it"
+        fi
     done
     # The usage log is the one file in a subfolder. /data/logs is a generic
     # name, so only ha-mcp's file moves, and the folder goes only if empty.
     if [ -f "$src/logs/mcp_usage.jsonl" ] && [ ! -e "$dst/logs/mcp_usage.jsonl" ]; then
         mkdir -p "$dst/logs"
-        mv "$src/logs/mcp_usage.jsonl" "$dst/logs/" && moved=$((moved + 1))
-        rmdir "$src/logs" 2>/dev/null || true
+        if mv "$src/logs/mcp_usage.jsonl" "$dst/logs/"; then
+            moved=$((moved + 1))
+            rmdir "$src/logs" 2>/dev/null || true
+        else
+            bashio::log.warning "Could not move ${src}/logs/mcp_usage.jsonl to ${dst}/logs"
+        fi
     fi
     if [ "$moved" -gt 0 ]; then
         bashio::log.info "Moved ${moved} ha-mcp settings file(s) from ${src} to ${dst}"
@@ -133,13 +141,36 @@ start_ha_mcp_server() {
     fi
 }
 
-# unregister_ha_mcp - remove the user-scope entry. Both claude calls in this
-# file run on the boot path, ahead of start_web_terminal, so neither may block
-# startup: a wedged claude binary (e.g. spinning at 100% CPU on a VM whose
-# virtual CPU masks AVX - see check_cpu_capabilities in health-check.sh) would
-# otherwise hang the app here forever with no terminal ever coming up. These
-# are local config file edits; 30s is ample.
+# unregister_ha_mcp - remove every registration of the server, in both scopes
+# it has ever lived in.
+#
+# The server lives in the *user* scope, so every session loads it whatever
+# working_directory it starts in. Earlier versions registered it with no
+# --scope, which is the local scope: ~/.claude.json keys that by the directory
+# claude ran in, /config, and a session started anywhere else - a subdirectory
+# of /config or a git repo inside it included - never loaded it. Such an entry
+# is a stdio one that launches ha-mcp by itself, so it goes on every path, the
+# disabled one included. It is removed by scope: with both present, a bare
+# `claude mcp remove` refuses to choose. jq looks first, so a boot with nothing
+# to migrate spends no claude call on it. HA_MCP_LEGACY_DIR is a test seam.
+#
+# The user-scope remove runs every time: `claude mcp add` will not replace an
+# existing entry, and that is also what replaces the stdio entry of earlier
+# versions with the URL one.
+#
+# Every claude call in this file runs on the boot path, ahead of
+# start_web_terminal, so none may block startup: a wedged claude binary (e.g.
+# spinning at 100% CPU on a VM whose virtual CPU masks AVX - see
+# check_cpu_capabilities in health-check.sh) would otherwise hang the app here
+# forever with no terminal ever coming up. These are local config file edits;
+# 30s is ample.
 unregister_ha_mcp() {
+    local legacy_dir="${HA_MCP_LEGACY_DIR:-/config}"
+    if jq -e --arg dir "$legacy_dir" '.projects[$dir].mcpServers["home-assistant"]' \
+        "$HOME/.claude.json" >/dev/null 2>&1; then
+        bashio::log.info "Removing ha-mcp's old registration in ${legacy_dir}'s local scope"
+        (cd "$legacy_dir" && timeout 30 claude mcp remove --scope local home-assistant) >/dev/null 2>&1 || true
+    fi
     timeout 30 claude mcp remove --scope user home-assistant >/dev/null 2>&1 || true
 }
 
@@ -149,8 +180,9 @@ configure_ha_mcp_server() {
 
     if [ "$enable_ha_mcp" != "true" ]; then
         bashio::log.info "ha-mcp integration is disabled in configuration"
-        # The entry would point at a server that is not running, and Claude
-        # would show it failed in every session.
+        # Every path that starts no server removes the registration: an entry
+        # left behind would show as failed in every session (or, if it is an
+        # old stdio one, start ha-mcp anyway).
         unregister_ha_mcp
         return 0
     fi
@@ -161,6 +193,7 @@ configure_ha_mcp_server() {
     if [ -z "${SUPERVISOR_TOKEN:-}" ]; then
         bashio::log.warning "SUPERVISOR_TOKEN not available - ha-mcp setup skipped"
         bashio::log.warning "MCP server requires Supervisor API access"
+        unregister_ha_mcp
         return 0
     fi
 
@@ -168,6 +201,7 @@ configure_ha_mcp_server() {
     if [ ! -x "$HA_MCP_BIN" ]; then
         bashio::log.warning "ha-mcp binary not found at ${HA_MCP_BIN} - setup skipped"
         bashio::log.warning "This may indicate a build issue. Try reinstalling the app."
+        unregister_ha_mcp
         return 0
     fi
 
@@ -175,23 +209,6 @@ configure_ha_mcp_server() {
 
     bashio::log.info "Configuring Claude Code MCP server for Home Assistant..."
 
-    # The server lives in the *user* scope, so every session loads it whatever
-    # working_directory it starts in. Earlier versions registered it with no
-    # --scope, which is the local scope: ~/.claude.json keys that by the
-    # directory claude ran in, /config, and a session started anywhere else -
-    # a subdirectory of /config or a git repo inside it included - never loaded
-    # it. That entry is removed here, by scope: with both present, a bare
-    # `claude mcp remove` refuses to choose. jq looks first, so a boot with
-    # nothing to migrate spends no claude call on it. The user-scope remove
-    # must stay too: `claude mcp add` will not replace an existing entry, and
-    # it is also what replaces the stdio entry of earlier versions with this one.
-    # HA_MCP_LEGACY_DIR is a test seam.
-    local legacy_dir="${HA_MCP_LEGACY_DIR:-/config}"
-    if jq -e --arg dir "$legacy_dir" '.projects[$dir].mcpServers["home-assistant"]' \
-        "$HOME/.claude.json" >/dev/null 2>&1; then
-        bashio::log.info "Moving ha-mcp from ${legacy_dir}'s local scope to the user scope"
-        (cd "$legacy_dir" && timeout 30 claude mcp remove --scope local home-assistant) >/dev/null 2>&1 || true
-    fi
     unregister_ha_mcp
 
     # The entry is a loopback URL and nothing else: no token, no header, no
