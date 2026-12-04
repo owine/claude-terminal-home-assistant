@@ -19,7 +19,7 @@ git clone https://github.com/owine/claude-terminal-home-assistant.git
 cd claude-terminal-home-assistant
 
 # Install the toolchain (macOS via Homebrew)
-brew install hadolint shellcheck yamllint actionlint ruff node
+brew install hadolint shellcheck yamllint ruff node
 # Plus Docker (container runtime)
 ```
 
@@ -67,7 +67,7 @@ shellcheck --external-sources claude-terminal/run.sh \
   tests/*.sh test-wrapper-integration.sh                  # Shell scripts
 yamllint -c .yamllint.yml claude-terminal/config.yaml \
   .trivy.yaml .trivyignore.yaml .github/workflows/        # YAML files
-actionlint                                                # GitHub Actions
+npx @kjanat/actionlint@1.17.1                             # GitHub Actions (same version as lint.yml)
 (cd claude-terminal/wrapper && npm ci && npm run lint)    # ESLint (wrapper JS)
 ruff check                                                # Python (tools/)
 ```

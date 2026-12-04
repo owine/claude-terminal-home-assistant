@@ -15,7 +15,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ### Prerequisites
 Install the toolchain locally (macOS via Homebrew):
 ```bash
-brew install hadolint shellcheck yamllint actionlint ruff node
+brew install hadolint shellcheck yamllint ruff node
 # Plus Docker (container runtime) and curl/jq
 ```
 
@@ -75,7 +75,7 @@ shellcheck --external-sources claude-terminal/run.sh claude-terminal/scripts/*.s
   claude-terminal/scripts/persist-install tests/*.sh test-wrapper-integration.sh
 yamllint -c .yamllint.yml claude-terminal/config.yaml claude-terminal/translations/ \
   .trivy.yaml .trivyignore.yaml .github/workflows/
-actionlint
+npx @kjanat/actionlint@1.17.1   # same version as lint.yml; not brew's actionlint (stale 1.7.12, rejects ubuntu-26.04)
 (cd claude-terminal/wrapper && npm ci && npm run lint)   # ESLint (wrapper JS)
 ruff check                                                # Python (tools/)
 ```
