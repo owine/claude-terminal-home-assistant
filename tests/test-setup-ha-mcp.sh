@@ -147,7 +147,8 @@ cat > "$env_bin" <<'EOF'
 #!/bin/sh
 for v in HOMEASSISTANT_URL HOMEASSISTANT_TOKEN MCP_HOST MCP_PORT MCP_SECRET_PATH \
          MCP_HEALTHZ HA_MCP_CONFIG_DIR HA_MCP_DISABLE_SETTINGS_UI \
-         HA_MCP_DISABLE_UPDATE_CHECK FASTMCP_CHECK_FOR_UPDATES; do
+         HA_MCP_DISABLE_UPDATE_CHECK FASTMCP_CHECK_FOR_UPDATES \
+         FASTMCP_ENABLE_RICH_LOGGING; do
     eval "printf '%s=%s\n' $v \"\${$v-UNSET}\""
 done
 echo '2026-12-04 16:59:50 INFO:     127.0.0.1:40918 - "POST /mcp HTTP/1.1" 200 OK'
@@ -166,9 +167,58 @@ assert_contains "its health route is on" "$out" "[ha-mcp] MCP_HEALTHZ=true"
 assert_contains "its state goes to its own folder" "$out" "[ha-mcp] HA_MCP_CONFIG_DIR=/data/ha-mcp"
 assert_contains "ha-mcp's update check is off" "$out" "[ha-mcp] HA_MCP_DISABLE_UPDATE_CHECK=true"
 assert_contains "and fastmcp's" "$out" "[ha-mcp] FASTMCP_CHECK_FOR_UPDATES=off"
+assert_contains "fastmcp logs plain lines, not rich's wrapped ones" "$out" "[ha-mcp] FASTMCP_ENABLE_RICH_LOGGING=false"
 assert_not_contains "a successful request is not logged" "$out" '"POST /mcp HTTP/1.1" 200'
 assert_contains "a failed one is" "$out" '"GET /mcp/settings HTTP/1.1" 404'
 assert_contains "and the server's own lines are" "$out" "[ha-mcp] 2026-12-04 16:59:50 ha_mcp.server INFO: started"
+
+# ---------------------------------------------------------------------------
+# ha_mcp_log_filter
+# ---------------------------------------------------------------------------
+printf '\n%s\n' "ha_mcp_log_filter"
+
+# Lines a live install (aarch64, Core 2026.12, ha-mcp 9.4.0) logged during a
+# few tool calls, plus failure cases written to look like them.
+filtered=$(ha_mcp_log_filter <<'EOF'
+2026-12-04 12:09:08 ha_mcp.client.rest_client INFO: Initialized Home Assistant client for http://supervisor/core
+2026-12-04 12:09:08 ha_mcp.client.rest_client INFO: Initialized Home Assistant client for http://supervisor/core
+2026-12-04 12:09:09 ha_mcp.client.websocket_client INFO: Connecting to Home Assistant WebSocket: ws://supervisor/core/websocket
+2026-12-04 12:09:09 httpx INFO: HTTP Request: GET http://supervisor/core/api/config "HTTP/1.1 200 OK"
+2026-12-04 12:09:09 ha_mcp.client.websocket_client INFO: WebSocket connected and authenticated successfully
+2026-12-04 12:09:09 ha_mcp.client.websocket_client INFO: WebSocket disconnected
+2026-12-04 12:11:09 httpx INFO: HTTP Request: GET http://supervisor/core/api/states/sensor.outdoor_temperature "HTTP/1.1 200 OK"
+2026-12-04 12:11:34 ha_mcp.client.websocket_client INFO: Connecting to Home Assistant WebSocket: ws://supervisor/core/websocket
+2026-12-04 12:11:34 ha_mcp.client.websocket_client INFO: WebSocket connected and authenticated successfully
+2026-12-04 12:11:34 ha_mcp.client.websocket_client INFO: WebSocket disconnected
+2026-12-04 12:11:35 ha_mcp.client.rest_client INFO: Initialized Home Assistant client for http://supervisor/core
+2026-12-04 12:11:34 httpx INFO: HTTP Request: GET http://supervisor/core/api/config/automation/config/vacation_thermostat_preset_mismatch_clear "HTTP/1.1 404 Not Found"
+2026-12-04 12:11:45 httpx INFO: HTTP Request: GET http://0f1cc410-puppet:10000/lovelace/0?viewport=402x700&zoom=1.0&wait=2500&format=jpeg "HTTP/1.1 200 OK"
+2026-12-04 12:11:46 ha_mcp.client.websocket_client ERROR: WebSocket connection failed: [Errno -2] Name does not resolve
+2026-12-04 12:11:47 INFO:     127.0.0.1:40918 - "POST /mcp HTTP/1.1" 200 OK
+2026-12-04 12:11:47 INFO:     127.0.0.1:40906 - "GET /mcp/settings HTTP/1.1" 404 Not Found
+2026-12-04 12:11:48 ha_mcp.app_discovery WARNING: Could not announce this server to Home Assistant: FileNotFoundError(2, 'No such file or directory')
+2026-12-04 12:11:48 ha_mcp.server INFO: Registered bundled skills as MCP resources
+EOF
+)
+assert_not_contains "a successful Home Assistant request is not logged" "$filtered" "sensor.outdoor_temperature"
+assert_not_contains "nor one to another app" "$filtered" "0f1cc410-puppet"
+assert_contains "a failed one is" "$filtered" '"HTTP/1.1 404 Not Found"'
+assert_not_contains "WebSocket connects are not logged" "$filtered" "Connecting to Home Assistant WebSocket"
+assert_not_contains "nor disconnects" "$filtered" "WebSocket disconnected"
+assert_eq "only one authentication is logged" "1" \
+    "$(grep -c 'WebSocket connected and authenticated successfully' <<<"$filtered")"
+assert_contains "the first one, at boot, as proof ha-mcp reached Home Assistant" "$filtered" \
+    "[ha-mcp] 2026-12-04 12:09:09 ha_mcp.client.websocket_client INFO: WebSocket connected and authenticated successfully"
+assert_eq "only one REST client line is logged" "1" \
+    "$(grep -c 'Initialized Home Assistant client' <<<"$filtered")"
+assert_contains "the first one" "$filtered" \
+    "[ha-mcp] 2026-12-04 12:09:08 ha_mcp.client.rest_client INFO: Initialized"
+assert_contains "a failed WebSocket connection is" "$filtered" "[ha-mcp] 2026-12-04 12:11:46 ha_mcp.client.websocket_client ERROR: WebSocket connection failed"
+assert_not_contains "a successful MCP request is not logged" "$filtered" '"POST /mcp HTTP/1.1" 200'
+assert_contains "a failed one is" "$filtered" '"GET /mcp/settings HTTP/1.1" 404'
+assert_contains "warnings are" "$filtered" "app_discovery WARNING"
+assert_contains "and other INFO lines are" "$filtered" "[ha-mcp] 2026-12-04 12:11:48 ha_mcp.server INFO: Registered bundled skills"
+assert_eq "18 lines in, 7 out" "7" "$(grep -c . <<<"$filtered")"
 
 # ---------------------------------------------------------------------------
 # migrate_ha_mcp_data
