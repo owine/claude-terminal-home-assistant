@@ -147,7 +147,8 @@ cat > "$env_bin" <<'EOF'
 #!/bin/sh
 for v in HOMEASSISTANT_URL HOMEASSISTANT_TOKEN MCP_HOST MCP_PORT MCP_SECRET_PATH \
          MCP_HEALTHZ HA_MCP_CONFIG_DIR HA_MCP_DISABLE_SETTINGS_UI \
-         HA_MCP_DISABLE_UPDATE_CHECK FASTMCP_CHECK_FOR_UPDATES; do
+         HA_MCP_DISABLE_UPDATE_CHECK FASTMCP_CHECK_FOR_UPDATES \
+         FASTMCP_ENABLE_RICH_LOGGING; do
     eval "printf '%s=%s\n' $v \"\${$v-UNSET}\""
 done
 echo '2026-12-04 16:59:50 INFO:     127.0.0.1:40918 - "POST /mcp HTTP/1.1" 200 OK'
@@ -166,6 +167,7 @@ assert_contains "its health route is on" "$out" "[ha-mcp] MCP_HEALTHZ=true"
 assert_contains "its state goes to its own folder" "$out" "[ha-mcp] HA_MCP_CONFIG_DIR=/data/ha-mcp"
 assert_contains "ha-mcp's update check is off" "$out" "[ha-mcp] HA_MCP_DISABLE_UPDATE_CHECK=true"
 assert_contains "and fastmcp's" "$out" "[ha-mcp] FASTMCP_CHECK_FOR_UPDATES=off"
+assert_contains "fastmcp logs plain lines, not rich's wrapped ones" "$out" "[ha-mcp] FASTMCP_ENABLE_RICH_LOGGING=false"
 assert_not_contains "a successful request is not logged" "$out" '"POST /mcp HTTP/1.1" 200'
 assert_contains "a failed one is" "$out" '"GET /mcp/settings HTTP/1.1" 404'
 assert_contains "and the server's own lines are" "$out" "[ha-mcp] 2026-12-04 16:59:50 ha_mcp.server INFO: started"

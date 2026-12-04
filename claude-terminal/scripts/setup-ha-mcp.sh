@@ -66,6 +66,11 @@ HA_MCP_DATA_FILES=(
 #   Neither answer is useful; the image pins ha-mcp and Renovate bumps it.
 # - FASTMCP_SHOW_SERVER_BANNER: the startup banner is box art for a terminal,
 #   not for the app log.
+# - FASTMCP_ENABLE_RICH_LOGGING: fastmcp's own lines (the startup line, a
+#   failed tool call) otherwise go through rich, which wraps them over several
+#   lines at a guessed width, pads them with spaces and drops the level. Off,
+#   each is one plain "LEVEL: message" line: a failed tool call reads
+#   "WARNING: Error calling tool '<name>'".
 run_ha_mcp() {
     HOMEASSISTANT_URL="http://supervisor/core" \
     HOMEASSISTANT_TOKEN="${SUPERVISOR_TOKEN:-}" \
@@ -78,6 +83,7 @@ run_ha_mcp() {
     HA_MCP_DISABLE_UPDATE_CHECK=true \
     FASTMCP_CHECK_FOR_UPDATES=off \
     FASTMCP_SHOW_SERVER_BANNER=false \
+    FASTMCP_ENABLE_RICH_LOGGING=false \
         "$HA_MCP_BIN" 2>&1 | ha_mcp_log_filter
 }
 
