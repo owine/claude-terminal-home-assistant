@@ -9,7 +9,7 @@ All linting runs automatically on every pull request, and on pushes to `main` th
 - **hadolint** - Dockerfile best practices (via action)
 - **shellcheck** - Shell script analysis (pre-installed on runners)
 - **yamllint** - YAML file validation (pre-installed on runners)
-- **actionlint** - GitHub Actions workflow validation (via action)
+- **actionlint** - GitHub Actions workflow validation (the maintained fork, via `kjanat/actionlint`; Homebrew's `actionlint` is the stale upstream and does not know the `ubuntu-26.04` labels)
 - **ESLint** - Wrapper JS (`server.js`, `public/sw.js`) via `setup-node` + `npm run lint`
 - **Ruff** - Python (`tools/`) via the `astral-sh/ruff-action` (version pinned, Renovate-managed)
 
@@ -21,7 +21,7 @@ All linting runs automatically on every pull request, and on pushes to `main` th
 
 Install the linters via Homebrew:
 ```bash
-brew install hadolint shellcheck yamllint actionlint ruff node
+brew install hadolint shellcheck yamllint ruff node
 ```
 
 ### Running Linters
@@ -42,7 +42,7 @@ yamllint -c .yamllint.yml claude-terminal/config.yaml \
   .trivy.yaml .trivyignore.yaml .github/workflows/
 
 # GitHub Actions
-actionlint
+npx @kjanat/actionlint@1.17.1   # same version as lint.yml; not brew's actionlint (stale 1.7.12, rejects ubuntu-26.04)
 
 # Wrapper JS (ESLint)
 (cd claude-terminal/wrapper && npm ci && npm run lint)
