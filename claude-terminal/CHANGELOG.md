@@ -1,5 +1,42 @@
 # Changelog
 
+## [3.6.0](https://github.com/owine/claude-terminal-home-assistant/compare/v3.5.2...v3.6.0) (2026-12-04)
+
+> **Requires Home Assistant 2026.12.** ha-mcp now runs as one background server shared by every Claude session. If Claude shows `home-assistant` as failed right after an update, run `/mcp` and reconnect.
+
+**1 feature · 2 bug fixes · 3 dependency updates**
+
+### ✨ Features
+
+- run ha-mcp as one loopback HTTP server ([#631](https://github.com/owine/claude-terminal-home-assistant/issues/631))
+
+### 🐛 Bug Fixes
+
+- require Home Assistant 2026.12 for the bundled ha-mcp ([#627](https://github.com/owine/claude-terminal-home-assistant/issues/627))
+- post the login notification over the Supervisor socket ([#618](https://github.com/owine/claude-terminal-home-assistant/issues/618))
+
+### 📦 Dependencies
+
+- update all non-major dependencies ([#629](https://github.com/owine/claude-terminal-home-assistant/issues/629))
+- update dependency globals to v17.15.0 ([#626](https://github.com/owine/claude-terminal-home-assistant/issues/626))
+- update dependency claude-code to v2.1.332 ([#620](https://github.com/owine/claude-terminal-home-assistant/issues/620))
+
+<!-- bundled-versions -->
+### Bundled versions
+
+| Component | Version |
+|---|---|
+| Claude Code | 2.1.332 ¹ |
+| ha-mcp | 9.4.0 |
+| ttyd | 1.7.7 |
+| tmux | 3.7c |
+| Node.js | 24.22.3 |
+| GitHub CLI | 2.106.1 |
+| Home Assistant CLI | 6.1.1 |
+| uv | 0.13.13 |
+
+¹ Claude Code updates itself on a running install; this is the version the image starts with.
+
 ## [3.5.2](https://github.com/owine/claude-terminal-home-assistant/compare/v3.5.1...v3.5.2) (2026-12-02)
 
 **2 bug fixes · 2 dependency updates**
