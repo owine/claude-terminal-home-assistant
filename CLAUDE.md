@@ -205,7 +205,7 @@ Note: Renovate auto-tracks both `pyproject.toml` + `uv.lock`. Manual updates rar
 - All GitHub Actions use SHA256 digest pinning (Renovate auto-updates)
 - Alpine packages in `Dockerfile` are pinned to exact versions; Renovate's dockerfile manager extracts those `apk add` pins natively (datasource `apk`)
 - The HA base image (`ghcr.io/home-assistant/base`) is pinned to a tag + digest in the Dockerfile `BUILD_FROM` ARG and tracked by Renovate's built-in dockerfile manager (digest auto-updated)
-- **IMPORTANT:** When bumping the Alpine base image (e.g., 3.24 → 3.25), you must also update `branch=v3.24` → `branch=v3.25` in the apk `registryUrls` packageRule in `renovate.json` — otherwise Renovate will look up versions from the wrong Alpine release. Bump `alpine-branch: v3.24` in `.github/workflows/apk-arch-rerun.yml` with it; a stale one fails safe, but arch-lag failures then never get rerun
+- **IMPORTANT:** When bumping the Alpine base image (e.g., 3.24 → 3.25), you must also update `branch=v3.24` → `branch=v3.25` in the apk `registryUrls` packageRule in `renovate.json` — otherwise Renovate will look up versions from the wrong Alpine release
 - See `renovate.json` for config
 
 ## Release Management
