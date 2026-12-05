@@ -13,12 +13,18 @@
 # and leaves any other failure alone. See its README, "Consumer notes &
 # caveats" > "apk architecture lag".
 #
-# `@main` is deliberate, as with the Renovate presets: the whole fleet follows
-# renovate-config's main. Don't pin it to a SHA.
+# The reusable workflow is pinned by digest (`@<sha> # main`) like every other
+# action here, and Renovate soaks each bump 3 days. To pick up a workflow
+# change sooner, tick its entry under the Dependency Dashboard's Pending Status
+# Checks (that unpends its whole group).
 #
-# `alpine-branch` is a second place the Alpine line is written, next to
-# `branch=` in renovate.json's apk registryUrls. Bump both together. A stale
-# one fails safe: pins read as missing and nothing is rerun.
+# No Alpine line is written here: the reusable workflow reads it from
+# claude-terminal/Dockerfile (the HA base tag in BUILD_FROM,
+# `ghcr.io/home-assistant/base:X.Y`) at each PR head, so a PR that moves the
+# base to a new Alpine line is checked against its new line. `branch=` in
+# renovate.json's apk registryUrls stays the one place to bump by hand. Every
+# run also reads the line from the default branch's Dockerfile and fails red
+# if it finds none, or two.
 name: apk arch-lag rerun
 
 on:
@@ -37,4 +43,3 @@ jobs:
     with:
       workflow: test.yml
       dockerfile: claude-terminal/Dockerfile
-      alpine-branch: v3.24
