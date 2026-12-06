@@ -359,7 +359,7 @@ The terminal is one tmux session, and it can hold several windows, each with its
 
 | Keys | What it does |
 | --- | --- |
-| `Ctrl+B c` | New window: a shell in your working directory (`/config` unless you set `working_directory`). Type `menu` in it for the session picker, or `claude` to start Claude |
+| `Ctrl+B c` | New window: a bash shell in your working directory (`/config` unless you set `working_directory`). Type `menu` in it for the session picker, or `claude` to start Claude |
 | `Ctrl+B 1` … `9` | Go to that window (they are numbered from 1) |
 | `Ctrl+B n` / `Ctrl+B p` | Next / previous window |
 | `Ctrl+B w` | List all windows with what each is running; pick one with the arrows and Enter |
@@ -368,7 +368,6 @@ The terminal is one tmux session, and it can hold several windows, each with its
 | `Ctrl+B R` | Restart a window whose command has ended |
 
 - The status bar at the bottom lists the windows; `*` marks the current one and `-` the one before
-- A new window's shell is the system's `sh`, not `bash`. `menu`, `claude` and your persistent packages work in it all the same; type `bash` if you want bash
 - When the command in a window ends (you type `exit` at its shell, say), the window stays open and says so: `Ctrl+B R` starts it again, `Ctrl+B &` closes it. Leaving the session picker for a shell (its option 7) is not an end: that shell is the window's command now
 - **Keep at least one window open.** Closing the last one with `Ctrl+B &` ends the tmux session itself, and the terminal stays empty until you restart the app
 - Use lower case: `Ctrl+B C` (capital, for example with Caps Lock on) opens tmux's customize screen instead. Press `q` to leave it

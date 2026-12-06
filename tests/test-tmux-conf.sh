@@ -136,4 +136,31 @@ printf 'set -g base-index 0\n' > "$home/.tmux.local.conf"
 assert_eq "and override the managed defaults" \
     "0" "$(tmux_query "$home" base-index)"
 
+# A new window (Prefix + c, or a respawned one) runs default-shell, which tmux
+# takes from $SHELL or the user's login shell - /bin/sh for root in the image,
+# busybox ash. The first window runs bash, so new windows must too. SHELL is
+# a stub that is not bash (it sleeps), standing in for the image's sh: the
+# host's own sh can be bash itself (macOS), which would pass without the fix.
+printf '\n%s\n' "new windows"
+
+home=$(new_tmpdir)
+sock=$(new_tmpdir)
+not_bash="$(new_tmpdir)/not-bash"
+printf '#!/bin/sh\nexec sleep 30\n' > "$not_bash" && chmod +x "$not_bash"
+new_window_shell=$(
+    export HOME="$home" TMUX_TMPDIR="$sock" SHELL="$not_bash"
+    unset TMUX
+    tmux -f "$CONF" new-session -d -s probe 'sleep 30' 2>/dev/null &&
+        tmux new-window -d -t probe 2>/dev/null
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+        cmd=$(tmux display -p -t probe:2 '#{pane_current_command}' 2>/dev/null)
+        case "$cmd" in (bash|sleep) break ;; esac
+        sleep 0.2
+    done
+    printf '%s' "$cmd"
+    tmux kill-server 2>/dev/null
+)
+assert_eq "a new window runs bash, like the first" "bash" "$new_window_shell"
+unset home sock not_bash new_window_shell
+
 finish_suite
