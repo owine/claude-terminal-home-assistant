@@ -365,10 +365,10 @@ The terminal is one tmux session, and it can hold several windows, each with its
 | `Ctrl+B w` | List all windows with what each is running; pick one with the arrows and Enter |
 | `Ctrl+B ,` | Rename the window (shown in the status bar) |
 | `Ctrl+B &` | Close the window, after asking |
-| `Ctrl+B R` | Restart a window whose command failed |
+| `Ctrl+B R` | Restart what runs in the current pane, stopping it first: a stuck Claude or session picker, say |
 
 - The status bar at the bottom lists the windows; `*` marks the current one and `-` the one before
-- Typing `exit` at a window's shell closes that window. A window whose command fails instead stays open, marked `[dead]`, so you can read the error: `Ctrl+B R` starts it again, `Ctrl+B &` closes it. Leaving the session picker for a shell (its option 7) is not an end: that shell is the window's command now
+- Typing `exit` at a window's shell closes that window (in a split window, that pane). Leaving the session picker for a shell (its option 7) is not an exit: that shell is the window's command now
 - Closing the last window ends the tmux session, and with it whatever ran there. The terminal reconnects to a fresh session within seconds, started as at app start (Claude, or the session picker)
 - Use lower case: `Ctrl+B C` (capital, for example with Caps Lock on) opens tmux's customize screen instead. Press `q` to leave it
 - `Ctrl+B d` detaches only the browser you pressed it in, which then reconnects to the same session by itself

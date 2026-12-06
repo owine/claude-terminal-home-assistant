@@ -163,10 +163,10 @@ new_window_shell=$(
 assert_eq "a new window runs bash, like the first" "bash" "$new_window_shell"
 unset home sock not_bash new_window_shell
 
-# remain-on-exit failed: a window whose command ends cleanly (`exit` at its
-# shell) closes, as in plain tmux; one that fails stays, dead, so its error
-# can be read and Prefix + R can restart it. With `on`, a plain `exit` left a
-# "bash[dead]" window behind that only Prefix + & would close.
+# remain-on-exit off: a window closes when its command ends, whatever its exit
+# status. bash's bare `exit` returns the last command's status, so a window
+# left after `grep nomatch; exit` would be just as unwanted as after `exit 0`.
+# `on` kept every such window as "bash[dead]", only Prefix + & closing it.
 printf '\n%s\n' "windows whose command ends"
 
 home=$(new_tmpdir)
@@ -177,13 +177,18 @@ windows=$(
     tmux -f "$CONF" new-session -d -s probe 'sleep 30' 2>/dev/null &&
         tmux new-window -d -t probe:2 'exit 0' 2>/dev/null &&
         tmux new-window -d -t probe:3 'exit 3' 2>/dev/null
-    sleep 1
-    tmux list-windows -t probe -F '#{window_index}:#{pane_dead}' 2>/dev/null | tr '\n' ' '
+    # Wait for the state rather than a fixed time: until only window 1 is
+    # left, or 5 s, whichever is first.
+    for _ in $(seq 1 25); do
+        list=$(tmux list-windows -t probe -F '#{window_index}:#{pane_dead}' 2>/dev/null | tr '\n' ' ')
+        [ "$list" = "1:0 " ] && break
+        sleep 0.2
+    done
+    printf '%s' "$list"
     tmux kill-server 2>/dev/null
 )
-assert_not_contains "a clean exit closes its window" "$windows" "2:"
-assert_contains "a failed command's window stays, dead" "$windows" "3:1"
-assert_contains "and the other windows are untouched" "$windows" "1:0"
+assert_eq "a window whose command ends closes, clean exit or not, and the others are untouched" \
+    "1:0 " "$windows"
 unset home sock windows
 
 finish_suite
