@@ -3533,6 +3533,12 @@ async function run(engine, mode, url) {
     const wrapper = await wrapperFrame(page);
     await sleep(2500);
 
+    // 00. ttyd's "Close terminal?" prompt on reload or close is off: tmux keeps
+    //     the session. run.sh passes --client-option disableLeaveAlert=true;
+    //     this is ttyd's own acknowledgement that the page received it.
+    check('ttyd\'s leave-site prompt is disabled',
+        consoleLog.some((l) => l.includes('[ttyd] Leave site alert disabled')), true);
+
     // 0. The shell must be served with revalidation headers. cache-policy.js is
     //    unit-tested, but nothing there proves it is wired into express.static
     //    -- and an unwired policy is exactly the failure that shipped 2.7.0

@@ -1289,11 +1289,17 @@ start_web_terminal() {
     # 0.0.0.0, ttyd was a second, unguarded way into the same root session -
     # reachable by other containers on the hassio network even with 7681
     # unpublished.
+    #
+    # disableLeaveAlert: ttyd's page asks "Close terminal? this will also
+    # terminate the command" on every reload or tab close while connected.
+    # Not here: the command runs in tmux, which outlives the browser, and the
+    # next page attaches to the same session.
     bashio::log.info "Starting ttyd with tmux attach..."
     exec ttyd \
         --port "${port}" \
         --interface 127.0.0.1 \
         --writable \
+        --client-option disableLeaveAlert=true \
         tmux attach-session -t "$session_name"
 }
 
