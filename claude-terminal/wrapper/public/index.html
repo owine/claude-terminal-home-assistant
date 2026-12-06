@@ -1670,19 +1670,42 @@
         // Terminal Input via iframe term API
         // ========================================
 
+        // The frame's xterm, if it can take input now; otherwise null, with
+        // the reason in the status line. ttyd's sendData drops input unless
+        // its socket is open, so while ttyd shows a disconnected overlay
+        // (ClaudeTerminalReconnect.isDisconnected) anything given to `term`
+        // would be lost while the caller believed it sent. Returning null
+        // lets each caller keep it instead: an upload's paths go to the
+        // clipboard, the paste bar and the login code keep their text.
+        // Without terminal-reconnect.js (a 404 mid-update), or with an older
+        // one, this check is skipped and input goes to `term` as before.
+        // May throw.
+        function terminalForInput() {
+            const iframe = document.getElementById('terminal-frame');
+            const term = iframe.contentWindow?.term;
+            if (!term) {
+                setStatus('Terminal loading...', 'error');
+                return null;
+            }
+            // typeof: new HTML can meet an older cached terminal-reconnect.js
+            // without isDisconnected (cache-policy.js), and then skips the check.
+            const reconnect = window.ClaudeTerminalReconnect;
+            if (typeof reconnect?.isDisconnected === 'function' && reconnect.isDisconnected(iframe.contentDocument)) {
+                setStatus('Terminal disconnected, nothing sent. It reconnects by itself', 'error');
+                return null;
+            }
+            return term;
+        }
+
         // Send raw input to the terminal via the iframe's xterm.js instance.
         // Uses triggerDataEvent(data, false) to bypass bracket paste mode,
         // so control characters like \x03 (Ctrl+C) are sent raw. Only for
         // bytes the page means to send as keys (the key-row buttons); text
         // the user composed goes through pasteIntoTerminal() below.
         function sendInput(data) {
-            const iframe = document.getElementById('terminal-frame');
             try {
-                const term = iframe.contentWindow?.term;
-                if (!term) {
-                    setStatus('Terminal loading...', 'error');
-                    return false;
-                }
+                const term = terminalForInput();
+                if (!term) return false;
                 term._core.coreService.triggerDataEvent(data, false);
                 return true;
             } catch (e) {
@@ -1708,13 +1731,9 @@
             }
             const text = clip.sanitizeForTerminalLine(rawText);
             if (!text) return false;
-            const iframe = document.getElementById('terminal-frame');
             try {
-                const term = iframe.contentWindow?.term;
-                if (!term) {
-                    setStatus('Terminal loading...', 'error');
-                    return false;
-                }
+                const term = terminalForInput();
+                if (!term) return false;
                 term.paste(text);
                 return true;
             } catch (e) {
@@ -2319,7 +2338,13 @@
                     // handling treat the newline as pasted text rather than a
                     // submit — so the code lands but never submits. A distinct,
                     // delayed \r reads as a real Enter/Return.
-                    setTimeout(() => sendInput('\r'), 60);
+                    // A drop in those 60 ms refuses the Enter. The code is in
+                    // the pane already, and tmux keeps it across the reconnect.
+                    setTimeout(() => {
+                        if (!sendInput('\r')) {
+                            setStatus('Code typed, not submitted: press Enter in the terminal once it reconnects', 'error', true);
+                        }
+                    }, 60);
                     pasteEl.value = '';   // clear only on success so the user can retry
                     setStatus('Code sent', 'success');
                 }

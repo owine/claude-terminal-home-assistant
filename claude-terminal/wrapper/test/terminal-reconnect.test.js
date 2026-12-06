@@ -118,6 +118,36 @@ test('isStuck: only ttyd\'s "Press ⏎ to Reconnect" overlay counts', () => {
     assert.strictEqual(reconnect.isStuck({ querySelector() { throw new Error('cross-origin'); } }), false);
 });
 
+// ttyd's sendData drops input unless its socket is OPEN. From the close to the
+// next open, its overlay holds one of three untimed messages; the timed ones
+// ("Reconnected", the resize overlay's "200x50") show while connected.
+test('isDisconnected: every overlay ttyd shows while its socket is down counts', () => {
+    const doc = children => ({ querySelector: () => ({ children }) });
+    for (const text of ['Connection Closed', 'Reconnecting...', STUCK]) {
+        assert.strictEqual(reconnect.isDisconnected(doc([{ textContent: text }])), true, text);
+    }
+    for (const text of ['Reconnected', '200x50', '']) {
+        assert.strictEqual(reconnect.isDisconnected(doc([{ textContent: text }])), false, text);
+    }
+    assert.strictEqual(reconnect.isDisconnected(doc([])), false);
+    assert.strictEqual(reconnect.isDisconnected({ querySelector: () => null }), false);
+    assert.strictEqual(reconnect.isDisconnected(null), false);
+    assert.strictEqual(reconnect.isDisconnected({ querySelector() { throw new Error('cross-origin'); } }), false);
+});
+
+// ttyd's overlay is a bare div (addons/overlay.ts); xterm's own children all
+// carry xterm-* classes. Under the DOM renderer .xterm-screen's text is the
+// screen's, so a screen reading just "Connection Closed" must not count.
+test('isDisconnected and isStuck: xterm\'s own elements never count, whatever their text', () => {
+    const doc = children => ({ querySelector: () => ({ children }) });
+    for (const text of ['Connection Closed', 'Reconnecting...', STUCK]) {
+        const screen = doc([{ className: 'xterm-screen', textContent: text }]);
+        assert.strictEqual(reconnect.isDisconnected(screen), false, text);
+        assert.strictEqual(reconnect.isStuck(screen), false, text);
+        assert.strictEqual(reconnect.isDisconnected(doc([{ className: '', textContent: text }])), true, text);
+    }
+});
+
 test('nothing happens while the terminal is connected', async () => {
     const s = makeSetup();
     s.setStuck('Reconnecting...');

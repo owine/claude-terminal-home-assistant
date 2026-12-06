@@ -58,7 +58,18 @@
     var STABLE_MS = 30000;
     var FLAP_MAX_MS = 300000;
 
-    function isStuck(doc) {
+    // Every overlay ttyd shows from its socket's close until the next open
+    // (xterm/index.ts onSocketClose). None has a timeout, so each stays until
+    // ttyd replaces it; the timed ones ("Reconnected", the resize overlay)
+    // show while connected. ttyd's sendData drops input unless the socket is
+    // OPEN, so while one of these shows, anything typed into `term` is lost.
+    var DISCONNECTED_TEXTS = ['Connection Closed', 'Reconnecting...', STUCK_TEXT];
+
+    // True when ttyd's overlay in the frame's .xterm shows one of `texts`.
+    // The overlay is a bare div (addons/overlay.ts); xterm's own children all
+    // carry xterm-* classes, and under the DOM renderer .xterm-screen's text
+    // is the screen's, which may read "Connection Closed" itself.
+    function overlayShows(doc, texts) {
         var term;
         try {
             term = doc && doc.querySelector('.xterm');
@@ -69,11 +80,20 @@
             return false;
         }
         for (var i = 0; i < term.children.length; i++) {
-            if (term.children[i].textContent === STUCK_TEXT) {
+            var child = term.children[i];
+            if (!child.className && texts.indexOf(child.textContent) !== -1) {
                 return true;
             }
         }
         return false;
+    }
+
+    function isStuck(doc) {
+        return overlayShows(doc, [STUCK_TEXT]);
+    }
+
+    function isDisconnected(doc) {
+        return overlayShows(doc, DISCONNECTED_TEXTS);
     }
 
     function install(iframe, options) {
@@ -309,6 +329,7 @@
     return {
         install: install,
         isStuck: isStuck,
+        isDisconnected: isDisconnected,
         STUCK_TEXT: STUCK_TEXT,
         DELAYS_MS: DELAYS_MS,
         STABLE_MS: STABLE_MS,
