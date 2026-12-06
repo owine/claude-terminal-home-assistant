@@ -1219,6 +1219,28 @@ wait_for_http() {
 
 # Create or attach to tmux session
 # This function handles session lifecycle - creating new or reusing existing
+# The tmux session, as new-session arguments after its first flag, into the
+# TMUX_SESSION_ARGS array. Both setup_tmux_session (-d, at boot) and ttyd (-A,
+# on every connection) use it, so the session ttyd recreates is the one boot
+# made.
+#
+# PATH: the new-session call that starts the tmux server passes on its own
+# environment, so run.sh's system-first PATH stays the server's, and a `tmux`
+# or `bash` in the venv cannot replace the app's. The session environment gets
+# TERMINAL_PATH, for what runs there without a login shell. It does not reach
+# the first pane: tmux 3.7 gives that one the PATH of the client running
+# new-session (spawn.c), run.sh's or ttyd's (which inherits run.sh's) -
+# `tmux show-environment` looks right while the pane is not. The pane's
+# `bash -l` is what sets it, through /etc/profile.d/persistent-packages.sh
+# (see set_path_orders).
+tmux_session_args() {
+    local launch_command="$1"
+    local workdir="$2"
+    TMUX_SESSION_ARGS=(-s claude -x 200 -y 50 -c "$workdir"
+        -e "PATH=${TERMINAL_PATH:-$PATH}"
+        "TERM=xterm-256color COLORTERM=truecolor bash -l -c \"$launch_command; exec bash -l\"")
+}
+
 setup_tmux_session() {
     local session_name="claude"
     local launch_command="$1"
@@ -1232,21 +1254,10 @@ setup_tmux_session() {
         bashio::log.info "tmux session '$session_name' exists - will attach"
     else
         bashio::log.info "Creating new tmux session '$session_name'..."
-        # Create detached session running our command
-        # The session runs bash with our launch command
-        # Set TERM and COLORTERM explicitly for full color support
-        #
-        # PATH: this call starts the tmux server, which keeps run.sh's
-        # system-first PATH, so a `tmux` or `bash` in the venv cannot replace
-        # the app's. The session environment gets TERMINAL_PATH, for what runs
-        # there without a login shell. It does not reach the first pane: tmux
-        # 3.7 gives that one the PATH of the client running new-session
-        # (spawn.c), run.sh's - `tmux show-environment` looks right while the
-        # pane is not. The pane's `bash -l` is what sets it, through
-        # /etc/profile.d/persistent-packages.sh (see set_path_orders).
-        tmux new-session -d -s "$session_name" -x 200 -y 50 -c "$workdir" \
-            -e "PATH=${TERMINAL_PATH:-$PATH}" \
-            "TERM=xterm-256color COLORTERM=truecolor bash -l -c \"$launch_command; exec bash -l\""
+        # Create a detached session running our command, in bash, with TERM
+        # and COLORTERM set explicitly for full color support
+        tmux_session_args "$launch_command" "$workdir"
+        tmux new-session -d "${TMUX_SESSION_ARGS[@]}"
         bashio::log.info "tmux session created successfully"
     fi
 }
@@ -1254,7 +1265,6 @@ setup_tmux_session() {
 # Start main web terminal
 start_web_terminal() {
     local port=7681
-    local session_name="claude"
     bashio::log.info "Starting web terminal on port ${port}..."
 
     # Log environment information for debugging
@@ -1294,13 +1304,19 @@ start_web_terminal() {
     # terminate the command" on every reload or tab close while connected.
     # Not here: the command runs in tmux, which outlives the browser, and the
     # next page attaches to the same session.
+    #
+    # new-session -A attaches to the session when it exists and creates it
+    # otherwise. A plain attach-session failed on every connection once the
+    # session was gone (its last window closed with Prefix + &, a
+    # kill-server), leaving the terminal empty until the app restarted.
     bashio::log.info "Starting ttyd with tmux attach..."
+    tmux_session_args "$launch_command" "$workdir"
     exec ttyd \
         --port "${port}" \
         --interface 127.0.0.1 \
         --writable \
         --client-option disableLeaveAlert=true \
-        tmux attach-session -t "$session_name"
+        tmux new-session -A "${TMUX_SESSION_ARGS[@]}"
 }
 
 # Run health check
