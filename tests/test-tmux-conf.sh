@@ -163,4 +163,27 @@ new_window_shell=$(
 assert_eq "a new window runs bash, like the first" "bash" "$new_window_shell"
 unset home sock not_bash new_window_shell
 
+# remain-on-exit failed: a window whose command ends cleanly (`exit` at its
+# shell) closes, as in plain tmux; one that fails stays, dead, so its error
+# can be read and Prefix + R can restart it. With `on`, a plain `exit` left a
+# "bash[dead]" window behind that only Prefix + & would close.
+printf '\n%s\n' "windows whose command ends"
+
+home=$(new_tmpdir)
+sock=$(new_tmpdir)
+windows=$(
+    export HOME="$home" TMUX_TMPDIR="$sock"
+    unset TMUX
+    tmux -f "$CONF" new-session -d -s probe 'sleep 30' 2>/dev/null &&
+        tmux new-window -d -t probe:2 'exit 0' 2>/dev/null &&
+        tmux new-window -d -t probe:3 'exit 3' 2>/dev/null
+    sleep 1
+    tmux list-windows -t probe -F '#{window_index}:#{pane_dead}' 2>/dev/null | tr '\n' ' '
+    tmux kill-server 2>/dev/null
+)
+assert_not_contains "a clean exit closes its window" "$windows" "2:"
+assert_contains "a failed command's window stays, dead" "$windows" "3:1"
+assert_contains "and the other windows are untouched" "$windows" "1:0"
+unset home sock windows
+
 finish_suite
