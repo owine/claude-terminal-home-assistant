@@ -349,6 +349,33 @@ claude --help
 
 The terminal starts directly in your `/config` directory, giving you immediate access to all your Home Assistant configuration files. This makes it easy to get help with your configuration, create automations, and troubleshoot issues. Set `working_directory` if you would rather start somewhere else — for example `/addon_configs/<repo>_<slug>` or a project directory under `/share`. Claude Code asks once to trust a directory the first time you use it, then remembers.
 
+### Running More Than One Claude
+
+The terminal is one tmux session, and it can hold several windows, each with its own Claude or shell: a second Claude while the first works through a long task, or a shell beside a Claude you don't want to interrupt. Every window keeps running when you switch away or close the panel.
+
+**Every browser shows the same windows.** Each phone, tablet, computer and tab attaches to that one session, through Home Assistant or the direct port alike. A window opened on one appears on all of them, and switching windows on one switches them all. That is what lets you start something on one device and carry on from another, but it also means two devices can't show different windows at the same time.
+
+**tmux keys.** tmux's prefix is **Ctrl+B**: press it, let go, then press the key. The header's key buttons have no Ctrl+B, so this needs a keyboard.
+
+| Keys | What it does |
+| --- | --- |
+| `Ctrl+B c` | New window: a shell in your working directory (`/config` unless you set `working_directory`). Type `menu` in it for the session picker, or `claude` to start Claude |
+| `Ctrl+B 1` … `9` | Go to that window (they are numbered from 1) |
+| `Ctrl+B n` / `Ctrl+B p` | Next / previous window |
+| `Ctrl+B w` | List all windows with what each is running; pick one with the arrows and Enter |
+| `Ctrl+B ,` | Rename the window (shown in the status bar) |
+| `Ctrl+B &` | Close the window, after asking |
+| `Ctrl+B R` | Restart a window whose command has ended |
+
+- The status bar at the bottom lists the windows; `*` marks the current one and `-` the one before
+- A new window's shell is the system's `sh`, not `bash`. `menu`, `claude` and your persistent packages work in it all the same; type `bash` if you want bash
+- When the command in a window ends (you leave the session picker, say), the window stays open and says so: `Ctrl+B R` starts it again, `Ctrl+B &` closes it
+- Use lower case: `Ctrl+B C` (capital, for example with Caps Lock on) opens tmux's customize screen instead. Press `q` to leave it
+- `Ctrl+B d` detaches only the browser you pressed it in, which then reconnects to the same session by itself
+- With mouse mode on (`tmux_mouse_mode`, the default), clicking a window's name in the status bar switches to it
+
+**What two Claudes cost.** Each Claude takes several hundred MB of memory, which matters on a 2–4 GB Raspberry Pi or Home Assistant Green; `claude-doctor` shows what is free. Two Claudes share `/config`, so they can overwrite each other's changes, and one can restart Home Assistant under the other. They also share your plan's usage limits. The Home Assistant MCP server is one shared process, so a second Claude adds nothing there.
+
 ## Features
 
 ### Core Features
