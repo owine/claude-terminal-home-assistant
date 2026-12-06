@@ -3288,6 +3288,53 @@ async function checkUploadClientMissing(browser, url) {
     }
 }
 
+// While ttyd's socket is down, its sendData drops input, so the wrapper must
+// not send any and say it did. Detaching tmux's clients ends ttyd's attach,
+// which closes the socket normally (1000): ttyd stops at "Press ⏎ to
+// Reconnect". /health answers 503 meanwhile, so terminal-reconnect.js keeps
+// the frame as it is. A key-row tap must then say nothing was sent, and an
+// uploaded image's path must not be reported as sent to the terminal (it
+// goes to the clipboard, or stays in the status line where that is refused).
+// The image upload is faked, as in checkTerminalUploads.
+async function checkInputWhileDisconnected(browser, url) {
+    const context = await browser.newContext({ serviceWorkers: 'block' });
+    const page = await context.newPage();
+    let healthDown = true;
+    await context.route('**/health', (route) => (healthDown
+        ? route.fulfill({ status: 503, body: 'down' }) : route.continue()));
+    await context.route((u) => /\/upload$/.test(u.pathname) && !u.pathname.endsWith('/api/files/upload'),
+        (route) => route.fulfill({ status: 200, contentType: 'application/json',
+            body: JSON.stringify({ success: true, path: '/data/images/offline-0.png', filename: 'offline-0.png', size: 3 }) }));
+    // Only this page's tmux client is detached: the main run's page stays attached.
+    const clients = () => dexec(['tmux', 'list-clients', '-F', '#{client_name}']).trim().split('\n').filter(Boolean);
+    const before = clients();
+    try {
+        await page.goto(url, { waitUntil: 'load' });
+        const wrapper = await wrapperFrame(page);
+        const status = () => wrapper.evaluate('document.getElementById("status").textContent');
+        const disconnected = () => wrapper.evaluate(
+            'window.ClaudeTerminalReconnect.isDisconnected(document.getElementById("terminal-frame").contentDocument)');
+        let mine = [];
+        await waitFor(() => (mine = clients().filter((c) => !before.includes(c))).length === 1);
+        check('fixture: this page attached one tmux client', mine.length, 1);
+        dexec(['tmux', 'detach-client', '-t', mine[0]], { stdio: 'ignore' });
+        check('fixture: ttyd shows its disconnected overlay', await waitFor(disconnected, { timeout: 10000 }), true);
+
+        await wrapper.locator('.ctrl-btn[title="Tab (Autocomplete)"]').click();
+        check('a key tapped while disconnected says it was not sent',
+            await status(), (s) => /disconnected/i.test(s));
+
+        const [chooser] = await Promise.all([page.waitForEvent('filechooser'), wrapper.locator('#upload-btn').click()]);
+        await chooser.setFiles({ name: 'offline.png', mimeType: 'image/png', buffer: PNG_A });
+        check('an upload while disconnected keeps its path, and does not say it was sent to the terminal',
+            await waitFor(async () => (await status()).includes('/data/images/offline-0.png')) && await status(),
+            (s) => typeof s === 'string' && !s.startsWith('Sent to terminal'));
+    } finally {
+        healthDown = false;
+        await context.close();
+    }
+}
+
 // Inside Home Assistant the on-screen keyboard shrinks only the TOP window's
 // visual viewport (iOS, and Chromium by default); the ingress frame's own
 // stays full height, so following it alone left the prompt behind the
@@ -4027,6 +4074,7 @@ async function run(engine, mode, url) {
     await checkTerminalUploads(browser, url);
     await checkSidebarPaste(browser, url);
     await checkUploadClientMissing(browser, url);
+    await checkInputWhileDisconnected(browser, url);
     await checkKeyboardViewport(browser, engine, mode, url);
     await checkOuterViewportTeardown(browser, mode, url);
     await checkViewportFitMissing(browser, url);
