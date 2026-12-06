@@ -843,4 +843,41 @@ assert_not_contains "without logging it" "$logged" "SECRET"
 assert_eq "and still used" "hunter2SECRET" "$(wrapper_proxy_token 2>/dev/null)"
 unset long logged
 
+# ---------------------------------------------------------------------------
+# start_web_terminal
+# ---------------------------------------------------------------------------
+# ttyd attaches every browser to the tmux session run.sh creates at boot. Once
+# that session is gone (its last window closed, kill-server), a plain
+# attach-session fails on every connection until the app restarts, so ttyd
+# runs new-session -A: attach when the session exists, create it otherwise,
+# with the same arguments as the boot-time session.
+printf '\n%s\n' "start_web_terminal"
+
+stubs=$(new_tmpdir)
+for bin in tmux ttyd; do
+    # One line per argument, then ---. tmux has-session fails: no session yet.
+    cat > "$stubs/$bin" <<EOF
+#!/bin/sh
+for arg in "\$@"; do printf '%s\n' "\$arg"; done >> "$stubs/$bin.log"
+echo --- >> "$stubs/$bin.log"
+[ "\$1" = has-session ] && exit 1
+exit 0
+EOF
+    chmod +x "$stubs/$bin"
+done
+reset_config
+( PATH="$stubs:$PATH"; TERMINAL_PATH=/terminal/path; start_web_terminal ) >/dev/null 2>&1
+# The arguments after `new-session` and its first flag, one per line.
+session_args() { awk -v want="$1" '/^---$/ { if (hit) exit; n = 0; next }
+    { n++; if (n == 1) cmd = $0; else if (n == 2) hit = (cmd == "new-session" && $0 == want); else if (hit) print }' "$2"; }
+boot=$(session_args -d "$stubs/tmux.log")
+ttyd_cmd=$(sed -n '/^tmux$/,/^---$/p' "$stubs/ttyd.log" | sed '1d;$d')
+assert_contains "ttyd runs tmux new-session -A, which recreates a missing session" \
+    "$(printf '%s\n' "$ttyd_cmd" | head -2 | tr '\n' ' ')" "new-session -A "
+assert_eq "and ttyd's session is the one created at boot, same arguments" \
+    "$boot" "$(printf '%s\n' "$ttyd_cmd" | sed '1,2d')"
+assert_contains "which name the session, start in the working directory and set the terminal PATH" \
+    "$(printf '%s\n' "$boot" | tr '\n' ' ')" "-s claude -x 200 -y 50 -c /config -e PATH=/terminal/path "
+unset stubs boot ttyd_cmd
+
 finish_suite
