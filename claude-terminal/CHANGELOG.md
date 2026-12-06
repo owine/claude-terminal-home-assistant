@@ -1,5 +1,32 @@
 # Changelog
 
+## [3.6.2](https://github.com/owine/claude-terminal-home-assistant/compare/v3.6.1...v3.6.2) (2026-12-06)
+
+**4 bug fixes**
+
+### 🐛 Bug Fixes
+
+- recreate the tmux session when it is gone, instead of a dead terminal ([#644](https://github.com/owine/claude-terminal-home-assistant/issues/644))
+- run bash in new tmux windows, like the first ([#647](https://github.com/owine/claude-terminal-home-assistant/issues/647))
+- don't send input to a disconnected terminal and say it was sent ([#643](https://github.com/owine/claude-terminal-home-assistant/issues/643))
+- stop ttyd asking "Close terminal?" on reload or close ([#641](https://github.com/owine/claude-terminal-home-assistant/issues/641))
+
+<!-- bundled-versions -->
+### Bundled versions
+
+| Component | Version |
+|---|---|
+| Claude Code | 2.1.332 ¹ |
+| ha-mcp | 9.4.0 |
+| ttyd | 1.7.7 |
+| tmux | 3.7c |
+| Node.js | 24.22.3 |
+| GitHub CLI | 2.106.1 |
+| Home Assistant CLI | 6.1.1 |
+| uv | 0.13.13 |
+
+¹ Claude Code updates itself on a running install; this is the version the image starts with.
+
 ## [3.6.1](https://github.com/owine/claude-terminal-home-assistant/compare/v3.6.0...v3.6.1) (2026-12-04)
 
 **1 bug fix**
