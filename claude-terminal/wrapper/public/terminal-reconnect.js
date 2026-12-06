@@ -65,7 +65,10 @@
     // OPEN, so while one of these shows, anything typed into `term` is lost.
     var DISCONNECTED_TEXTS = ['Connection Closed', 'Reconnecting...', STUCK_TEXT];
 
-    // True when a child of the frame's .xterm shows one of `texts`.
+    // True when ttyd's overlay in the frame's .xterm shows one of `texts`.
+    // The overlay is a bare div (addons/overlay.ts); xterm's own children all
+    // carry xterm-* classes, and under the DOM renderer .xterm-screen's text
+    // is the screen's, which may read "Connection Closed" itself.
     function overlayShows(doc, texts) {
         var term;
         try {
@@ -77,7 +80,8 @@
             return false;
         }
         for (var i = 0; i < term.children.length; i++) {
-            if (texts.indexOf(term.children[i].textContent) !== -1) {
+            var child = term.children[i];
+            if (!child.className && texts.indexOf(child.textContent) !== -1) {
                 return true;
             }
         }

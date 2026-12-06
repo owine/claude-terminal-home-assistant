@@ -1677,8 +1677,9 @@
         // would be lost while the caller believed it sent. Returning null
         // lets each caller keep it instead: an upload's paths go to the
         // clipboard, the paste bar and the login code keep their text.
-        // Without terminal-reconnect.js (a 404 mid-update) this check is
-        // skipped and input goes to `term` as before. May throw.
+        // Without terminal-reconnect.js (a 404 mid-update), or with an older
+        // one, this check is skipped and input goes to `term` as before.
+        // May throw.
         function terminalForInput() {
             const iframe = document.getElementById('terminal-frame');
             const term = iframe.contentWindow?.term;
@@ -1686,8 +1687,10 @@
                 setStatus('Terminal loading...', 'error');
                 return null;
             }
+            // typeof: new HTML can meet an older cached terminal-reconnect.js
+            // without isDisconnected (cache-policy.js), and then skips the check.
             const reconnect = window.ClaudeTerminalReconnect;
-            if (reconnect && reconnect.isDisconnected(iframe.contentDocument)) {
+            if (typeof reconnect?.isDisconnected === 'function' && reconnect.isDisconnected(iframe.contentDocument)) {
                 setStatus('Terminal disconnected, nothing sent. It reconnects by itself', 'error');
                 return null;
             }
@@ -2335,7 +2338,13 @@
                     // handling treat the newline as pasted text rather than a
                     // submit — so the code lands but never submits. A distinct,
                     // delayed \r reads as a real Enter/Return.
-                    setTimeout(() => sendInput('\r'), 60);
+                    // A drop in those 60 ms refuses the Enter. The code is in
+                    // the pane already, and tmux keeps it across the reconnect.
+                    setTimeout(() => {
+                        if (!sendInput('\r')) {
+                            setStatus('Code typed, not submitted: press Enter in the terminal once it reconnects', 'error', true);
+                        }
+                    }, 60);
                     pasteEl.value = '';   // clear only on success so the user can retry
                     setStatus('Code sent', 'success');
                 }
