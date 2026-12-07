@@ -62,12 +62,14 @@ ruff check
 ## Severity Levels
 
 **CI will fail on:**
-- Dockerfile errors (not warnings)
+- Dockerfile warnings and errors (hadolint `failure-threshold: warning`, so
+  DL3018 and the other warning-level rules are enforced; info is reported only)
 - Shell script errors (not warnings)
 - YAML errors (not warnings)
 - GitHub Actions errors
 
-**Warnings are reported but don't fail CI** to balance code quality with pragmatic development.
+**For the other linters, warnings are reported but don't fail CI** to balance
+code quality with pragmatic development.
 
 ## Common Issues
 
