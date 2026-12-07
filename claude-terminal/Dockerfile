@@ -60,6 +60,9 @@ RUN echo "apk refresh: ${APK_REFRESH:-none}" \
 # Downloads specific version with SHA256 verification from manifest
 # renovate: datasource=custom.claude-code
 ARG CLAUDE_VERSION=2.1.332
+# Pipes without pipefail: a failed stage leaves EXPECTED_SHA empty, which the
+# [ -z ] guard rejects; an empty ACTUAL_SHA then fails the != comparison.
+# hadolint ignore=DL4006
 RUN set -eux; \
     # Detect platform for Alpine Linux (musl-based)
     case "$(uname -m)" in \
@@ -110,6 +113,9 @@ RUN set -eux; \
 # ha-mcp requires Python 3.14+ (Alpine 3.24 ships 3.14), uv handles this automatically
 # renovate: datasource=github-releases depName=astral-sh/uv
 ARG UV_VERSION=0.13.13
+# Pipes without pipefail: a failed stage leaves EXPECTED_SHA empty, which the
+# [ -z ] guard rejects; an empty ACTUAL_SHA then fails the != comparison.
+# hadolint ignore=DL4006
 RUN set -eux; \
     # Detect platform for Alpine Linux (musl-based)
     case "$(uname -m)" in \
@@ -203,6 +209,9 @@ RUN set -eux; \
 # Download appropriate binary based on build architecture
 # renovate: datasource=github-releases depName=cli/cli
 ARG GH_CLI_VERSION=2.106.1
+# Pipes without pipefail: a failed stage leaves EXPECTED_SHA empty, which the
+# [ -z ] guard rejects; an empty ACTUAL_SHA then fails the != comparison.
+# hadolint ignore=DL4006
 RUN set -eux; \
     # Determine architecture
     case "${TARGETARCH}" in \

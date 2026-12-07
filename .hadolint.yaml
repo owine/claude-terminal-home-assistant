@@ -2,21 +2,12 @@
 # Hadolint configuration for Home Assistant apps
 
 ignored:
-  # DL3006: Always tag the version of an image explicitly
-  # FROM uses the BUILD_FROM ARG (pinned base tag + digest), which hadolint can't resolve
-  - DL3006
-
-  # DL4006: Set pipefail before pipes
-  # Alpine's /bin/sh handles errors adequately with 'set -e'
-  - DL4006
-
   # DL3003: Use WORKDIR to switch directories
   # cd is acceptable in single-RUN commands
   - DL3003
 
-  # SC2086: Double quote to prevent globbing
-  # Intentional word splitting in some contexts
-  - SC2086
+# DL4006 (pipefail) is ignored inline, on each RUN that is known to be safe,
+# not here: a new pipe elsewhere in the Dockerfile still fails lint.
 
-# Only fail on errors, not warnings or info
-failure-threshold: error
+# Fail on warnings too: DL3018 (unpinned apk package) is warning-level
+failure-threshold: warning

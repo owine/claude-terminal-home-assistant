@@ -61,7 +61,7 @@ docker stop test-claude-dev && docker rm test-claude-dev
 All code must pass linting before being merged. Run from the repo root:
 
 ```bash
-hadolint claude-terminal/Dockerfile                       # Dockerfile
+hadolint -c .hadolint.yaml claude-terminal/Dockerfile        # Dockerfile
 shellcheck --external-sources claude-terminal/run.sh \
   claude-terminal/scripts/*.sh claude-terminal/scripts/persist-install \
   tests/*.sh test-wrapper-integration.sh                  # Shell scripts

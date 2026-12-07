@@ -70,7 +70,7 @@ command substitution must never have its log output redirected to stdout.
 
 ### Linting (run from repo root)
 ```bash
-hadolint claude-terminal/Dockerfile
+hadolint -c .hadolint.yaml claude-terminal/Dockerfile
 shellcheck --external-sources claude-terminal/run.sh claude-terminal/scripts/*.sh \
   claude-terminal/scripts/persist-install tests/*.sh test-wrapper-integration.sh
 yamllint -c .yamllint.yml claude-terminal/config.yaml claude-terminal/translations/ \

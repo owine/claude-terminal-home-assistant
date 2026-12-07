@@ -53,7 +53,7 @@ jobs:
         with:
           dockerfile: claude-terminal/Dockerfile
           config: .hadolint.yaml
-          failure-threshold: error
+          failure-threshold: warning
 
       - name: ShellCheck
         run: |
