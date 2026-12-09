@@ -247,7 +247,7 @@ test('download: a quote or newline in the name cannot break the header', async (
         const header = res.headers.get('content-disposition');
         assert.doesNotMatch(header, /[\r\n]/);
         assert.match(header, /^attachment; filename="[^"\\]*(\\.[^"\\]*)*"/);
-        assert.ok(header.endsWith(`filename*=UTF-8''${q(name)}`.replace(/%22/g, '%22')), header);
+        assert.ok(header.endsWith(`filename*=UTF-8''${q(name)}`), header);
         await res.arrayBuffer();
     });
     fs.unlinkSync(file);
