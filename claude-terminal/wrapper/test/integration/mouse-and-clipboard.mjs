@@ -86,6 +86,9 @@ const cancelCopyMode = () => {
 };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// A file name as a regex that matches it exactly: every metacharacter
+// escaped, the backslash included, not only the dot.
+const exactName = (name) => new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`);
 
 // The server's zip limiter: 20 requests per sliding minute, keyed by client
 // address. Every request here comes from this host, so all four runs (both
@@ -1622,7 +1625,7 @@ async function checkUploads(browser, url) {
             await chooser.setFiles(files);
         };
         const menuButton = (name) => list.locator('.files-row-wrap').filter({
-            has: wrapper.locator('.files-name', { hasText: new RegExp(`^${name.replace(/\./g, '\\.')}$`) }),
+            has: wrapper.locator('.files-name', { hasText: exactName(name) }),
         }).locator('.files-menu-btn');
         const uploadHere = wrapper.locator('#files-menu .files-menu-item', { hasText: 'Upload here' });
         const promptShown = () => wrapper.evaluate('!document.getElementById("files-prompt").hidden');
@@ -2086,7 +2089,7 @@ async function checkWaitingQuestion(browser, url) {
         const list = await openSidebarFixture(wrapper);
         const fixtureName = SIDEBAR_DIR.split('/').pop();
         const menuButton = list.locator('.files-row-wrap').filter({
-            has: wrapper.locator('.files-name', { hasText: new RegExp(`^${fixtureName}$`) }),
+            has: wrapper.locator('.files-name', { hasText: exactName(fixtureName) }),
         }).locator('.files-menu-btn');
         const uploadHere = wrapper.locator('#files-menu .files-menu-item', { hasText: 'Upload here' });
         const askAbout = async () => {
@@ -2383,7 +2386,7 @@ async function checkUploadRace(browser, url) {
         const list = await openSidebarFixture(wrapper);
         const fixtureName = SIDEBAR_DIR.split('/').pop();
         const menuButton = list.locator('.files-row-wrap').filter({
-            has: wrapper.locator('.files-name', { hasText: new RegExp(`^${fixtureName}$`) }),
+            has: wrapper.locator('.files-name', { hasText: exactName(fixtureName) }),
         }).locator('.files-menu-btn');
         const uploadHere = wrapper.locator('#files-menu .files-menu-item', { hasText: 'Upload here' });
         const promptShown = () => wrapper.evaluate('!document.getElementById("files-prompt").hidden');
@@ -2904,7 +2907,7 @@ async function checkSidebarPaste(browser, url) {
         // its timeout, ending the run, should no row be selected.
         const focusSelected = () => wrapper.evaluate('document.querySelector("#files-list .files-row.selected")?.focus()');
         const folderRow = (name) => list.locator('.files-row-wrap > .files-row').filter({
-            has: wrapper.locator('.files-name', { hasText: new RegExp(`^${name.replace(/\./g, '\\.')}$`) }),
+            has: wrapper.locator('.files-name', { hasText: exactName(name) }),
         });
         const closePreview = async () => {
             if ((await previewState(wrapper)).active) await wrapper.locator('#files-close-btn').click();
@@ -3219,7 +3222,7 @@ async function checkSidebarPaste(browser, url) {
         await clickAt(folderRow(CLICKED), 'the click target folder');
         check('fixture: another folder is selected', await selected(), `${SIDEBAR_DIR}/${CLICKED}`);
         const fixtureMenu = list.locator('.files-row-wrap').filter({
-            has: wrapper.locator('.files-name', { hasText: new RegExp(`^${fixtureName}$`) }),
+            has: wrapper.locator('.files-name', { hasText: exactName(fixtureName) }),
         }).locator('.files-menu-btn');
         await fixtureMenu.click({ timeout: 5000 }).catch(() => check('fixture: the fixture folder\'s ⋯ is on screen to click', false, true));
         check('fixture: the fixture folder\'s ⋯ menu is open, with focus on its item',
