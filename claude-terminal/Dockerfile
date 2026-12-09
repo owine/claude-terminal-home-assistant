@@ -110,7 +110,8 @@ RUN set -eux; \
     /root/.local/bin/claude --version
 
 # Install uv for running ha-mcp (Python package manager/runner) with SHA256 verification
-# ha-mcp requires Python 3.14+ (Alpine 3.24 ships 3.14), uv handles this automatically
+# ha-mcp must build on Alpine's python3 (pinned above). Its uv sync step forbids
+# uv-managed Pythons, so it fails if python3 stops satisfying requires-python.
 # renovate: datasource=github-releases depName=astral-sh/uv
 ARG UV_VERSION=0.13.13
 # Pipes without pipefail: a failed stage leaves EXPECTED_SHA empty, which the
@@ -270,7 +271,8 @@ COPY ha-mcp/pyproject.toml ha-mcp/uv.lock /opt/ha-mcp/
 # ha-mcp >= 7.6.0 bundles the HA agent skills in the PyPI package at
 # ha_mcp/resources/skills-vendor/skills/, so no separate vendoring step is needed.
 RUN cd /opt/ha-mcp \
-    && uv sync --locked --no-dev --no-editable \
+    && UV_PYTHON_DOWNLOADS=never UV_PYTHON_PREFERENCE=only-system \
+       uv sync --locked --no-dev --no-editable \
     && echo "ha-mcp installed at /opt/ha-mcp/.venv/bin/ha-mcp"
 
 # /config is Home Assistant's config share, mounted over this at runtime
