@@ -44,7 +44,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '24.23.0' # renovate: datasource=node-version depName=node-lts-24 packageName=node
+          node-version: '24.24.0' # renovate: datasource=node-version depName=node-lts-24 packageName=node
           cache: npm
           cache-dependency-path: claude-terminal/wrapper/package-lock.json
 
