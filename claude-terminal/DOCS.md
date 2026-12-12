@@ -355,6 +355,8 @@ The terminal is one tmux session, and it can hold several windows, each with its
 
 **Every browser shows the same windows.** Each phone, tablet, computer and tab attaches to that one session, through Home Assistant or the direct port alike. A window opened on one appears on all of them, and switching windows on one switches them all. That is what lets you start something on one device and carry on from another, but it also means two devices can't show different windows at the same time.
 
+**The session picker** lists the other windows under its menu, a Claude by its conversation's name once it has one, and `w) Switch to another window` goes to one by its number. That needs no Ctrl+B, so it works from a phone. Before starting Claude, the picker checks free memory: below about 1 GB, it asks first.
+
 **tmux keys.** tmux's prefix is **Ctrl+B**: press it, let go, then press the key. The header's key buttons have no Ctrl+B, so this needs a keyboard.
 
 | Keys | What it does |
@@ -363,7 +365,7 @@ The terminal is one tmux session, and it can hold several windows, each with its
 | `Ctrl+B 1` … `9` | Go to that window (they are numbered from 1) |
 | `Ctrl+B n` / `Ctrl+B p` | Next / previous window |
 | `Ctrl+B w` | List all windows with what each is running; pick one with the arrows and Enter |
-| `Ctrl+B ,` | Rename the window (shown in the status bar) |
+| `Ctrl+B ,` | Rename the window (shown in the status bar and the session picker) |
 | `Ctrl+B &` | Close the window, after asking |
 | `Ctrl+B R` | Restart what runs in the current pane, stopping it first: a stuck Claude or session picker, say |
 

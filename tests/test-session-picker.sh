@@ -43,6 +43,9 @@ custom() {
 
 nl=$'\n'
 unset CLAUDE_DANGEROUS_MODE IS_SANDBOX
+# The menu asks before starting Claude when memory is low (see "memory
+# check"); keep the host's own memory out of every other case.
+export PICKER_MEMINFO="$fixture/no-meminfo"
 
 # --- custom command: argument parsing --------------------------------------
 #
@@ -152,6 +155,164 @@ assert_eq "IS_SANDBOX is not left set in the picker afterwards" "<unset>" "${IS_
 unset CLAUDE_DANGEROUS_MODE
 assert_eq "without dangerous mode, neither is passed" \
     "IS_SANDBOX=<unset>" "$(launch run_claude_new)"
+
+# --- other windows ------------------------------------------------------------
+#
+# A second Claude, or a shell, can run in another tmux window, but only
+# Ctrl+B keys reach it and a phone has none. The menu lists the other windows
+# and w) switches to one. A stand-in tmux answers for window @1 (the picker's
+# own) and seven others; a stand-in /proc gives each window its processes.
+
+printf '\n%s\n' "other windows"
+
+win_dir=$(new_tmpdir)
+fake_tmux="$win_dir/tmux"
+cat > "$fake_tmux" <<'TMUX'
+#!/bin/sh
+case "$1" in
+    display-message) echo '@1' ;;
+    list-windows)
+        # @id, number, window name, automatic-rename, pane command, pane
+        # pid, pane title
+        printf '@1\t1\tbash\t1\tbash\t100\t✳ Claude Code\n'
+        printf '@4\t2\tbash\t1\tbash\t200\t✳ Claude Code\n'
+        printf '@7\t3\tbash\t1\tbash\t300\thomeassistant\n'
+        printf '@9\t4\tbuild\t0\tbash\t400\t✳ Build\n'
+        printf '@11\t5\tbash\t1\tbash\t500\t⠐ Fix the\tkitchen lights\n'
+        printf '@12\t6\t2.1.327\t1\t2.1.327\t600\t✳ Überprüfe die Küchenbeleuchtung\n'
+        printf '@13\t7\tbash\t1\tbash\t700\t✳\n'
+        printf '@15\t8\tbash\t1\tbash\t800\t✳ Old conversation\n'
+        printf '@16\t9\tbash\t1\tbash\t900\tcf20bb75dfe5\n'
+        printf '@17\t10\t[tmux]\t1\tbash\t1000\t✳ Copy mode\n'
+        printf '@18\t11\tbash\t1\thtop\t1100\thomeassistant\n'
+        ;;
+    select-window) echo "$*" >> "$TMUX_LOG" ;;
+esac
+TMUX
+chmod +x "$fake_tmux"
+
+# Window 1 (@1) is this picker; 2 a picker that started Claude, which is
+# named by its version; 3 a plain shell; 4 renamed by hand, running Claude;
+# 5 and 6 Claudes with conversation names; 7 a Claude whose title is only the
+# mark; 8 a picker back from a Claude, its title left over from it
+fake_proc="$win_dir/proc"
+for entry in "100 1 bash" "101 100 claude-session-" \
+             "200 1 bash" "201 200 claude-session-" "202 201 2.1.327" \
+             "300 1 bash" "400 1 bash" "401 400 claude" "500 1 bash" "501 500 claude" \
+             "600 1 2.1.327" "700 1 bash" "701 700 claude" "800 1 bash" "801 800 claude-session-" \
+             "900 1 bash" "901 900 claude" "1000 1 bash" "1001 1000 claude" "1100 1 bash"; do
+    read -r pid ppid pname <<<"$entry"
+    mkdir -p "$fake_proc/$pid"
+    printf 'Name:\t%s\nUmask:\t0022\nState:\tS\nPid:\t%s\nPPid:\t%s\n' "$pname" "$pid" "$ppid" \
+        > "$fake_proc/$pid/status"
+done
+# A process that exits between the glob and the read: its status can't be
+# read (a directory stands in), and the processes after it must still count
+mkdir -p "$fake_proc/150/status"
+
+export PICKER_TMUX="$fake_tmux" PICKER_PROC="$fake_proc" TMUX_LOG="$win_dir/tmux.log"
+export TMUX=/tmp/fake,1,0 TMUX_PANE=%1
+
+windows=$(other_windows)
+label_of() { awk -F'\t' -v id="$1" '$1 == id { print $3 "|" $4 }' <<<"$windows"; }
+
+assert_eq "this window is left out" "" "$(label_of @1)"
+assert_eq "an untitled Claude, found under a picker by its version, is 'claude'" \
+    "claude|claude" "$(label_of @4)"
+assert_eq "a plain shell is its command" "bash|" "$(label_of @7)"
+assert_eq "a name set by hand is kept" "build|claude" "$(label_of @9)"
+assert_eq "a Claude is named by its conversation, mark dropped, tabs as spaces" \
+    "Fix the kitchen lights|claude" "$(label_of @11)"
+assert_eq "a conversation name keeps a first letter outside A-Z" \
+    "Überprüfe die Küchenbeleuchtung|claude" "$(label_of @12)"
+assert_eq "a title that is only the mark means no name yet" "claude|claude" "$(label_of @13)"
+assert_eq "a picker is 'picker', whatever title a Claude left" "picker|picker" "$(label_of @15)"
+assert_eq "a title without the mark (tmux's default, the host name) is not a conversation" \
+    "claude|claude" "$(label_of @16)"
+assert_eq "tmux's own names are not hand-set: copy mode's [tmux] still shows the conversation" \
+    "Copy mode|claude" "$(label_of @17)"
+assert_eq "a window running something else is labelled by its command" "htop|" "$(label_of @18)"
+assert_eq "windows are listed in tmux's order, with their numbers" \
+    "@4:2 @7:3 @9:4 @11:5 @12:6 @13:7 @15:8 @16:9 @17:10 @18:11" "$(cut -f1,2 <<<"$windows" | tr '\t\n' ': ' | sed 's/ $//')"
+
+assert_eq "outside tmux, no windows" "" "$(TMUX='' other_windows)"
+assert_eq "without tmux to ask, no windows" "" "$(PICKER_TMUX="$win_dir/missing" other_windows)"
+
+summary=$(printf '%s\n' "$windows" | describe_windows)
+assert_eq "the summary cuts names at 16 characters, not mid-letter, and wraps" \
+    "  Other windows: 2 claude, 3 bash, 4 build,${nl}    5 Fix the kitchen…, 6 Überprüfe die K…,${nl}    7 claude, 8 picker, 9 claude,${nl}    10 Copy mode, 11 htop" \
+    "$summary"
+
+# Characters, counted without a locale: every byte but UTF-8's continuations
+widest() {
+    local line n max=0
+    while IFS= read -r line; do
+        n=$(printf '%s' "$line" | LC_ALL=C tr -d '\200-\277' | wc -c | tr -d ' ')
+        [ "$n" -le "$max" ] || max=$n
+    done
+    echo "$max"
+}
+assert_status "and fits a 45-column phone" 0 [ "$(widest <<<"$summary")" -le 44 ]
+
+menu=$(show_menu)
+assert_contains "the menu offers w) when there are other windows" "$menu" "   w) 🔀  Switch to another window"
+assert_contains "and lists them" "$menu" "  Other windows: 2 claude, 3 bash"
+menu=$(TMUX='' show_menu)
+assert_not_contains "but not outside tmux" "$menu" "w) "
+assert_not_contains "nor its list" "$menu" "Other windows"
+
+rm -f "$TMUX_LOG"
+out=$(switch_window <<<"3" 2>&1)
+assert_contains "w) lists the windows by number" "$out" "  5) Fix the kitchen lights"
+assert_eq "and switching to window 3 selects its id" "select-window -t @7" "$(cat "$TMUX_LOG" 2>/dev/null)"
+
+rm -f "$TMUX_LOG"
+out=$(switch_window <<<"42" 2>&1)
+assert_contains "an unknown number says so" "$out" "No window 42"
+assert_eq "and selects nothing" "absent" "$([ -e "$TMUX_LOG" ] && echo present || echo absent)"
+switch_window <<<"" >/dev/null 2>&1
+assert_eq "Enter goes back without selecting" "absent" "$([ -e "$TMUX_LOG" ] && echo present || echo absent)"
+
+unset PICKER_TMUX PICKER_PROC TMUX_LOG TMUX TMUX_PANE
+
+# --- memory check -------------------------------------------------------------
+#
+# Each Claude takes about 500 MB and the app has no memory limit: below about
+# 1 GB free, ask before starting one.
+
+printf '\n%s\n' "memory check"
+
+meminfo="$win_dir/meminfo"
+export PICKER_MEMINFO="$meminfo"
+
+printf 'MemTotal:        4000000 kB\nMemAvailable:    3000000 kB\n' > "$meminfo"
+out=$(memory_ok </dev/null 2>&1)
+assert_status "with plenty free, Claude starts" 0 memory_ok </dev/null
+assert_eq "without asking" "" "$out"
+
+printf 'MemTotal:        4000000 kB\nMemAvailable:     600000 kB\n' > "$meminfo"
+assert_contains "low memory warns with what is free" "$(memory_ok <<<"n" 2>&1)" \
+    "Only 585 MB of memory is free, and${nl}   each Claude uses about 500 MB."
+assert_contains "and asks" "$(memory_ok <<<"n" 2>&1)" "Start Claude anyway? [y/N]"
+assert_status "answered no, Claude does not start" 1 memory_ok <<<"n"
+assert_status "answered with Enter, Claude does not start" 1 memory_ok <<<""
+assert_status "answered yes, Claude starts" 0 memory_ok <<<"y"
+
+rm -f "$record"
+printf 'YOLO\n1\nn\n' | ALLOW_YOLO_MODE=1 run_claude_yolo >/dev/null 2>&1
+assert_eq "YOLO mode asks too, and no means no Claude" "absent" \
+    "$([ -e "$record" ] && echo present || echo absent)"
+printf 'YOLO\n1\ny\n' | ALLOW_YOLO_MODE=1 run_claude_yolo >/dev/null 2>&1
+assert_eq "and yes starts it" "[--dangerously-skip-permissions]${nl}IS_SANDBOX=1" \
+    "$(cat "$record" 2>/dev/null)"
+
+printf 'MemTotal:        4000000 kB\n' > "$meminfo"
+assert_eq "no MemAvailable line: start without asking" "" "$(memory_ok </dev/null 2>&1)"
+rm -f "$meminfo"
+assert_eq "unreadable meminfo: start without asking" "" "$(memory_ok </dev/null 2>&1)"
+assert_status "and go ahead" 0 memory_ok </dev/null
+
+export PICKER_MEMINFO="$fixture/no-meminfo"
 
 # --- terminal reset ----------------------------------------------------------
 #
