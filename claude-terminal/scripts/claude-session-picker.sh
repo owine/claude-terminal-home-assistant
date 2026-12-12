@@ -148,7 +148,232 @@ is_yolo_enabled() {
     [ "${ALLOW_YOLO_MODE:-0}" = "1" ]
 }
 
+# --- other windows -----------------------------------------------------------
+#
+# A second Claude, or a shell, can run in another window of the tmux session,
+# but only Ctrl+B keys reach it, and a phone has none. So the menu lists the
+# other windows and offers w) to switch to one.
+#
+# The tests stand in for tmux, /proc and /proc/meminfo with PICKER_TMUX,
+# PICKER_PROC and PICKER_MEMINFO.
+
+# Text helpers for the awk programs below, counting characters rather than
+# bytes in every awk. BusyBox awk (the container's), mawk (Ubuntu CI's) and
+# macOS awk count bytes, so a plain substr() could cut a conversation name
+# through the middle of an accented letter. In those, a byte from 0x80 to
+# 0xBF continues a UTF-8 character: it is not counted, and never cut before.
+# shellcheck disable=SC2016  # awk source, not shell
+PICKER_AWK_TEXT='
+function text_init(   i) {
+    if (length("é") == 1) return    # this awk counts characters already
+    for (i = 128; i < 192; i++) cont[sprintf("%c", i)] = 1
+    bytewise = 1
+}
+function chars(s,   i, n) {
+    if (!bytewise) return length(s)
+    n = 0
+    for (i = 1; i <= length(s); i++) if (!(substr(s, i, 1) in cont)) n++
+    return n
+}
+# s, or its first n - 1 characters and an ellipsis when it is longer than n
+function cut(s, n,   i, k) {
+    if (chars(s) <= n) return s
+    if (!bytewise) return substr(s, 1, n - 1) "…"
+    k = 0
+    for (i = 1; i <= length(s); i++)
+        if (!(substr(s, i, 1) in cont) && ++k == n) break
+    return substr(s, 1, i - 1) "…"
+}
+'
+
+# Every process: "pid ppid name" (name is the kernel's 15-byte comm).
+# cat, not awk over the files: a process that exits between the glob and the
+# read would make BusyBox awk stop at its missing file, losing every process
+# after it, and with them the labels; cat skips it and goes on. The pid comes
+# from the file's own Pid: line.
+process_table() {
+    cat "${PICKER_PROC:-/proc}"/[0-9]*/status 2>/dev/null |
+        awk '/^Name:/ { name = $2 } /^Pid:/ { pid = $2 } /^PPid:/ { print pid, $2, name }'
+}
+
+# The other windows of this tmux session, one line each:
+# "@id<TAB>number<TAB>label<TAB>kind", kind being claude, picker or empty.
+# Nothing outside tmux.
+#
+# What a window runs is found by walking its processes, not from tmux's
+# window name: tmux names a window after the pane's foreground process, which
+# for the launch command's `bash -c` is bash. Claude's process is named
+# `claude`, or its version (2.1.327); this picker's is claude-session-.
+#
+# Labels: a Claude by its conversation's name - the pane title it sets,
+# "✳ <topic>" (a spinner in place of ✳ while it works), or "Claude Code"
+# until the conversation has a name - otherwise `claude`; this picker as
+# `picker`; anything else by its command. A title without the mark is not
+# Claude's: tmux's default title is the host name, still there while Claude
+# starts or waits at its login screen. A name set by hand with Ctrl+B , is
+# kept whatever runs: renaming turns the window's automatic-rename off, which
+# tells it apart from tmux's own names (a stale one, copy mode's [tmux]). Off
+# alone is not enough - ~/.tmux.local.conf can turn it off everywhere - so
+# the name must also differ from the pane's command.
+#
+# A window split into panes is a Claude window if Claude runs in any of its
+# panes (list-panes -s, every pane of the session); the title is the active
+# pane's.
+#
+# The wrapper's window bar labels windows the same way (windowLabel in
+# claude-terminal/wrapper/windows-api.js): keep the two in step.
+other_windows() {
+    [ -n "${TMUX:-}" ] || return 0
+    local tmux_bin="${PICKER_TMUX:-tmux}" own
+    local -a target=()
+    [ -z "${TMUX_PANE:-}" ] || target=(-t "$TMUX_PANE")
+    own=$("$tmux_bin" display-message -p ${target[@]+"${target[@]}"} '#{window_id}' 2>/dev/null) || own=''
+    # One stream: the process table, every pane ("P", window, pane pid), then
+    # tmux's windows, told apart by their first field
+    {
+        process_table
+        "$tmux_bin" list-panes -s ${target[@]+"${target[@]}"} -F $'P\t#{window_id}\t#{pane_pid}' 2>/dev/null
+        "$tmux_bin" list-windows ${target[@]+"${target[@]}"} \
+            -F $'#{window_id}\t#{window_index}\t#{window_name}\t#{automatic-rename}\t#{pane_current_command}\t#{pane_pid}\t#{pane_title}' \
+            2>/dev/null
+    } | awk -F'\t' -v own="$own" "$PICKER_AWK_TEXT"'
+        BEGIN { text_init() }
+        /^P\t/ { panes[$2] = panes[$2] " " $3; next }
+        !/^@/ { split($0, p, " "); parent[p[1]] = p[2]; name[p[1]] = p[3]; next }
+        # The kind of a window: claude if any of its panes runs Claude, else
+        # picker if any runs the picker. Its pane_pid when tmux listed no panes
+        function window_kind(id, root,   list, n, i, k, found) {
+            if (!(id in panes)) return kind(root)
+            n = split(panes[id], list, " ")
+            found = ""
+            for (i = 1; i <= n; i++) {
+                k = kind(list[i])
+                if (k == "claude") return k
+                if (k == "picker") found = k
+            }
+            return found
+        }
+        function kind(root,   pid, q, d, n, found) {
+            found = ""
+            for (pid in parent) {
+                q = pid
+                for (d = 0; d < 64 && q != "" && q != "0"; d++) {
+                    if (q == root) {
+                        n = name[pid]
+                        if (n == "claude" || n ~ /^[0-9]+\.[0-9]+\.[0-9]+/) return "claude"
+                        if (n ~ /^claude-session/) found = "picker"
+                        break
+                    }
+                    q = parent[q]
+                }
+            }
+            return found
+        }
+        $1 == own { next }
+        {
+            k = window_kind($1, $6)
+            named = ($4 == "0" && $3 != $5)
+            label = ($5 != "") ? $5 : $3
+            if (!named && k == "picker") label = "picker"
+            if (!named && k == "claude") {
+                label = "claude"
+                # The title is the rest of the line, tabs and all
+                title = $0
+                for (i = 1; i <= 6; i++) sub(/^[^\t]*\t/, "", title)
+                gsub(/\t/, " ", title)
+                # Titles Claude sets start with a status mark: a first word of
+                # one character that is not a letter or digit. Drop only
+                # that, not every leading character outside A-Z and 0-9, so a
+                # name that starts with Ü or 日 keeps it. No mark: not a
+                # title Claude set.
+                mark = title
+                sub(/ .*/, "", mark)
+                if (mark !~ /[A-Za-z0-9]/ && chars(mark) == 1 && length(title) > length(mark)) {
+                    title = substr(title, length(mark) + 1)
+                    sub(/^ +/, "", title)
+                    if (title != "" && title != "Claude Code") label = cut(title, 80)
+                }
+            }
+            if (named) label = $3
+            printf "%s\t%s\t%s\t%s\n", $1, $2, label, k
+        }'
+}
+
+# "  Other windows: 2 claude, 3 Fix the kitchen…", from other_windows' lines.
+# Names are cut at 16 characters (the w) list shows them in full), and the
+# line wraps before 45 columns, a phone's width.
+describe_windows() {
+    awk -F'\t' "$PICKER_AWK_TEXT"'
+        BEGIN { text_init(); line = "  Other windows:"; w = chars(line) }
+        {
+            item = $2 " " cut($3, 16)
+            if (NR > 1) {
+                line = line ","
+                w++
+                if (w + 1 + chars(item) > 44) { print line; line = "   "; w = 3 }
+            }
+            line = line " " item
+            w += 1 + chars(item)
+        }
+        END { if (NR) print line }'
+}
+
+switch_window() {
+    local windows choice id index label
+    windows=$(other_windows)
+    if [ -z "$windows" ]; then
+        echo "No other windows."
+        sleep 1
+        return
+    fi
+    echo ""
+    echo "Switch to:"
+    while IFS=$'\t' read -r id index label _; do
+        echo "  ${index}) ${label}"
+    done <<<"$windows"
+    printf "Window number (Enter to go back): " >&2
+    read -r choice
+    choice=$(printf '%s' "$choice" | tr -d '[:space:]')
+    [ -n "$choice" ] || return 0
+    id=$(awk -F'\t' -v n="$choice" '$2 == n { print $1; exit }' <<<"$windows")
+    if [ -n "$id" ]; then
+        "${PICKER_TMUX:-tmux}" select-window -t "$id"
+    else
+        echo "❌ No window ${choice}"
+        sleep 1
+    fi
+}
+
+# --- memory --------------------------------------------------------------------
+#
+# Below this much free memory, ask before starting another Claude. Each takes
+# roughly 450-500 MB, and the app has no memory limit of its own: past what
+# is free, the kernel's OOM killer picks something to kill.
+LOW_MEMORY_MB=1024
+CLAUDE_MEMORY_MB=500
+
+available_memory_mb() {
+    awk '/^MemAvailable:/ { printf "%d\n", $2 / 1024 }' "${PICKER_MEMINFO:-/proc/meminfo}" 2>/dev/null
+}
+
+# True to go ahead: enough memory, memory that cannot be read, or a yes
+memory_ok() {
+    local free answer
+    free=$(available_memory_mb)
+    case "$free" in ''|*[!0-9]*) return 0 ;; esac
+    [ "$free" -lt "$LOW_MEMORY_MB" ] || return 0
+    echo ""
+    # Two lines, so a phone's 45 columns don't break a word
+    echo "⚠️  Only ${free} MB of memory is free, and"
+    echo "   each Claude uses about ${CLAUDE_MEMORY_MB} MB."
+    printf "Start Claude anyway? [y/N] " >&2
+    read -r answer
+    [[ "$answer" =~ ^[Yy] ]]
+}
+
 show_menu() {
+    local others
+    others=$(other_windows)
     echo "  Choose your session type:"
     echo ""
     echo "   1) 🆕  New session"
@@ -159,11 +384,20 @@ show_menu() {
     echo "   6) 🐙  GitHub login"
     echo "   7) 🐚  Bash shell"
     echo "   8) 🔄  Restart"
+    # 🔀, not 🪟: 🪟 (Unicode 13) is drawn two cells wide but counted as one
+    # by the terminal, so it ran into the text
+    if [ -n "$others" ]; then
+        echo "   w) 🔀  Switch to another window"
+    fi
     if is_yolo_enabled; then
         echo "   ────────────────────────────────────"
         echo "   9) ☢️   YOLO Mode"
     fi
     echo ""
+    if [ -n "$others" ]; then
+        printf '%s\n' "$others" | describe_windows
+        echo ""
+    fi
 }
 
 get_user_choice() {
@@ -463,6 +697,8 @@ run_claude_yolo() {
         return
     fi
 
+    memory_ok || return 0
+
     # Launch Claude with IS_SANDBOX scoped to the command (not exported globally)
     local yolo_exit_code
     case "$yolo_choice" in
@@ -521,16 +757,16 @@ main() {
 
         case "$choice" in
             1)
-                run_claude_new
+                memory_ok && run_claude_new
                 ;;
             2)
-                run_claude_continue
+                memory_ok && run_claude_continue
                 ;;
             3)
-                run_claude_resume
+                memory_ok && run_claude_resume
                 ;;
             4)
-                run_claude_custom
+                memory_ok && run_claude_custom
                 ;;
             5)
                 run_auth_helper
@@ -543,6 +779,9 @@ main() {
                 ;;
             8)
                 restart_session
+                ;;
+            w|W)
+                switch_window
                 ;;
             9)
                 if is_yolo_enabled; then
