@@ -885,6 +885,16 @@ assert_contains "the session environment carries the launch command for new wind
     "$launch" "claude"
 assert_contains "the same command the first window runs" \
     "$(printf '%s\n' "$boot" | tail -1)" "$launch; exec bash -l"
+
+# A session that already exists is reused, and gets this boot's launch command
+# for the windows the bar opens
+: > "$stubs/tmux.log"
+sed -i.bak '/has-session/d' "$stubs/tmux"
+( export PATH="$stubs:/usr/bin:/bin"; setup_tmux_session "the launch" /config ) >/dev/null 2>&1
+assert_eq "an existing session gets the launch command set, not a new session" \
+    "$(sed -n '/^set-environment$/,/^---$/p' "$stubs/tmux.log" | tr '\n' ' ')" \
+    "set-environment -t claude CTP_LAUNCH_COMMAND the launch --- "
+assert_eq "and no second session is made" "$(grep -c '^new-session$' "$stubs/tmux.log")" "0"
 unset stubs boot ttyd_cmd launch
 
 finish_suite

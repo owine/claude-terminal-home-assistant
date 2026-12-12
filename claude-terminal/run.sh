@@ -1259,6 +1259,9 @@ setup_tmux_session() {
     # Check if session already exists
     if tmux has-session -t "$session_name" 2>/dev/null; then
         bashio::log.info "tmux session '$session_name' exists - will attach"
+        # Made before this launch command (another auto_launch_claude, or a
+        # version without it): the window bar's new windows read it from here
+        tmux set-environment -t "$session_name" CTP_LAUNCH_COMMAND "$launch_command" || true
     else
         bashio::log.info "Creating new tmux session '$session_name'..."
         # Create a detached session running our command, in bash, with TERM

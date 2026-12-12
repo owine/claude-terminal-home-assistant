@@ -57,7 +57,8 @@ const SHELLS = new Set(['bash', 'sh', 'ash', 'zsh', 'fish', 'dash']);
 const FIELDS = ['window_id', 'window_index', 'window_name', 'window_active',
     'automatic-rename', 'pane_pid', 'pane_current_command', 'pane_title'];
 const FORMAT = FIELDS.map((f) => `#{${f}}`).join('\t');
-const WINDOW_ID = /^@\d{1,6}$/;
+// tmux window ids are an unsigned int: @0 up to ten digits
+const WINDOW_ID = /^@\d{1,10}$/;
 
 // What a new window runs: the session's launch command, then a login shell,
 // the same as the first window (tmux_session_args in run.sh). The variable
@@ -109,11 +110,11 @@ function conversationName(title) {
  * The label for a window. tmux names a window after its pane's command, which
  * for the launch command's `bash -l -c` is bash, so every window would say
  * bash. Look at what runs in it instead: Claude (by its conversation's name
- * when it has one) or the session picker. A name set with Prefix + , is kept
- * as it is: renaming turns the window's automatic-rename off, which tells it
- * apart from tmux's own names, the stale one tmux has not caught up on yet
- * and copy mode's [tmux] included. The session picker's labels
- * (claude-session-picker.sh) follow the same rules.
+ * when it has one) or the session picker, in any of the window's panes. A
+ * name set with Prefix + , is kept as it is: renaming turns the window's
+ * automatic-rename off, which tells it apart from tmux's own names, the stale
+ * one tmux has not caught up on yet and copy mode's [tmux] included. The
+ * session picker's labels (claude-session-picker.sh) follow the same rules.
  */
 function windowLabel(window, tree) {
     if (window.named && window.name) return window.name;
@@ -130,7 +131,9 @@ function parseWindows(stdout) {
             index: Number(index),
             name: name || '',
             active: active === '1',
-            named: autoRename === '0',
+            // Off but still the command's name: automatic-rename turned off
+            // for every window (set -g), not a name someone chose
+            named: autoRename === '0' && name !== command,
             pid: Number(pid),
             command: command || '',
             title: title.join(' ')
@@ -138,14 +141,27 @@ function parseWindows(stdout) {
     }).filter((w) => WINDOW_ID.test(w.id));
 }
 
-/** MemAvailable from /proc/meminfo, in MB, or null if it cannot be read */
-async function availableMemoryMB(procDir = '/proc') {
+/**
+ * Free memory in MB, or null if it cannot be read: MemAvailable from
+ * /proc/meminfo, or what is left under this container's cgroup v2 limit when
+ * there is one and it is lower. Home Assistant starts apps without a limit
+ * (memory.max is "max"), but a host can set one.
+ */
+async function availableMemoryMB(procDir = '/proc', cgroupDir = '/sys/fs/cgroup') {
+    let free = null;
     try {
         const match = /^MemAvailable:\s+(\d+) kB/m.exec(await fsp.readFile(path.join(procDir, 'meminfo'), 'utf8'));
-        return match ? Math.round(Number(match[1]) / 1024) : null;
-    } catch {
-        return null;
-    }
+        if (match) free = Math.round(Number(match[1]) / 1024);
+    } catch { /* unreadable */ }
+    try {
+        const max = (await fsp.readFile(path.join(cgroupDir, 'memory.max'), 'utf8')).trim();
+        const current = Number((await fsp.readFile(path.join(cgroupDir, 'memory.current'), 'utf8')).trim());
+        if (/^\d+$/.test(max) && Number.isFinite(current)) {
+            const left = Math.max(0, Math.round((Number(max) - current) / (1024 * 1024)));
+            free = free === null ? left : Math.min(free, left);
+        }
+    } catch { /* no cgroup v2 limit */ }
+    return free;
 }
 
 /**
@@ -218,25 +234,62 @@ class WindowsError extends Error {
 }
 
 const NOT_RUNNING = 'The terminal session is not running';
+const LAST_WINDOW = 'The last window stays open: closing it would end the session';
 
-function createWindows({ tmux = runTmux, procDir = '/proc' } = {}) {
+function createWindows({ tmux = runTmux, procDir = '/proc', cgroupDir = '/sys/fs/cgroup' } = {}) {
     async function isBusy(w, tree) {
         if (!tree.claude) return !SHELLS.has(w.command) && !tree.picker;
-        const res = await tmux(['capture-pane', '-p', '-t', w.id]);
-        return res.ok && claudeBusy(res.stdout);
+        const results = await Promise.all(tree.claudePanes.map((pane) => tmux(['capture-pane', '-p', '-t', pane])));
+        return results.some((res) => res.ok && claudeBusy(res.stdout));
+    }
+
+    // Every pane of every window, for a window split with Prefix + %: Claude
+    // in its second pane is still a Claude window. Without the list (tmux
+    // failed just then), the window's current pane stands for it.
+    async function panesByWindow(windows) {
+        const res = await tmux(['list-panes', '-s', '-t', `=${SESSION}`, '-F', '#{window_id}\t#{pane_id}\t#{pane_pid}']);
+        const panes = new Map(windows.map((w) => [w.id, []]));
+        if (res.ok) {
+            for (const line of res.stdout.split('\n')) {
+                const [windowId, paneId, pid] = line.split('\t');
+                if (panes.has(windowId) && /^%\d+$/.test(paneId) && /^\d+$/.test(pid)) {
+                    panes.get(windowId).push({ id: paneId, pid: Number(pid) });
+                }
+            }
+        }
+        for (const w of windows) {
+            if (!panes.get(w.id).length) panes.get(w.id).push({ id: w.id, pid: w.pid });
+        }
+        return panes;
+    }
+
+    function windowTree(panes, trees) {
+        const tree = { memoryMB: null, claude: false, picker: false, claudePanes: [] };
+        for (const pane of panes) {
+            const t = trees[pane.pid];
+            if (!t) continue;
+            if (t.memoryMB !== null) tree.memoryMB = (tree.memoryMB || 0) + t.memoryMB;
+            if (t.claude) {
+                tree.claude = true;
+                tree.claudePanes.push(pane.id);
+            }
+            if (t.picker) tree.picker = true;
+        }
+        return tree;
     }
 
     async function list() {
         const res = await tmux(['list-windows', '-t', `=${SESSION}`, '-F', FORMAT]);
         if (!res.ok) throw new WindowsError(503, NOT_RUNNING);
         const windows = parseWindows(res.stdout);
+        const panes = await panesByWindow(windows);
         const [trees, availableMB] = await Promise.all([
-            processTrees(windows.map((w) => w.pid), procDir),
-            availableMemoryMB(procDir)
+            processTrees([...panes.values()].flat().map((pane) => pane.pid), procDir),
+            availableMemoryMB(procDir, cgroupDir)
         ]);
         return {
             windows: await Promise.all(windows.map(async (w) => {
-                const tree = trees[w.pid] || { memoryMB: null, claude: false, picker: false };
+                const tree = windowTree(panes.get(w.id), trees);
                 return {
                     id: w.id,
                     index: w.index,
@@ -269,22 +322,38 @@ function createWindows({ tmux = runTmux, procDir = '/proc' } = {}) {
         return ids;
     }
 
+    // The answer to a change that was made: the windows now, or, if they
+    // cannot be read just then, { windows: null } - never an error, which
+    // would read as "nothing happened" and invite a retry that opens or
+    // closes a second window. The page then asks again.
+    async function after() {
+        try {
+            return await list();
+        } catch {
+            return { windows: null, memory: null };
+        }
+    }
+
     async function open() {
         // Becomes the current window. -c: a window opened by a client outside
         // tmux (this process) starts in that client's folder, not the session's
         const res = await tmux(['new-window', '-t', `=${SESSION}:`, '-c', '#{session_path}', NEW_WINDOW_COMMAND]);
         if (!res.ok) throw new WindowsError(/no such session|can't find session/i.test(res.stderr) ? 503 : 500,
             res.stderr || 'Could not open a window');
-        return list();
+        return after();
     }
 
     async function select(id) {
         await known(id);
         const res = await tmux(['select-window', '-t', id]);
         if (!res.ok) throw new WindowsError(500, res.stderr || 'Could not switch');
-        return list();
+        return after();
     }
 
+    // One at a time here, and the last-window check made again inside tmux
+    // in the same command as the kill (if-shell -F runs both in one go on
+    // the server), so a window closed meanwhile by another device or by the
+    // tmux keys cannot turn this close into the session's end.
     let closing = Promise.resolve();
     function oneAtATime(fn) {
         const run = closing.then(fn);
@@ -295,11 +364,13 @@ function createWindows({ tmux = runTmux, procDir = '/proc' } = {}) {
     async function close(id) {
         await oneAtATime(async () => {
             const ids = await known(id);
-            if (ids.length < 2) throw new WindowsError(409, 'The last window stays open: closing it would end the session');
-            const res = await tmux(['kill-window', '-t', id]);
+            if (ids.length < 2) throw new WindowsError(409, LAST_WINDOW);
+            const res = await tmux(['if-shell', '-F', '-t', id, '#{e|>:#{session_windows},1}', `kill-window -t ${id}`]);
             if (!res.ok) throw new WindowsError(500, res.stderr || 'Could not close the window');
+            const left = await windowIds().catch(() => null);
+            if (left && left.includes(id)) throw new WindowsError(409, LAST_WINDOW);
         });
-        return list();
+        return after();
     }
 
     return { list, open, select, close };
