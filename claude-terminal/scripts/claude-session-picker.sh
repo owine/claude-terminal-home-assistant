@@ -212,7 +212,13 @@ process_table() {
 # Claude's: tmux's default title is the host name, still there while Claude
 # starts or waits at its login screen. A name set by hand with Ctrl+B , is
 # kept whatever runs: renaming turns the window's automatic-rename off, which
-# tells it apart from tmux's own names (a stale one, copy mode's [tmux]).
+# tells it apart from tmux's own names (a stale one, copy mode's [tmux]). Off
+# alone is not enough - ~/.tmux.local.conf can turn it off everywhere - so
+# the name must also differ from the pane's command.
+#
+# A window split into panes is a Claude window if Claude runs in any of its
+# panes (list-panes -s, every pane of the session); the title is the active
+# pane's.
 #
 # The wrapper's window bar labels windows the same way (windowLabel in
 # claude-terminal/wrapper/windows-api.js): keep the two in step.
@@ -222,16 +228,31 @@ other_windows() {
     local -a target=()
     [ -z "${TMUX_PANE:-}" ] || target=(-t "$TMUX_PANE")
     own=$("$tmux_bin" display-message -p ${target[@]+"${target[@]}"} '#{window_id}' 2>/dev/null) || own=''
-    # One stream: the process table, then tmux's windows, told apart by the
-    # window lines' leading @
+    # One stream: the process table, every pane ("P", window, pane pid), then
+    # tmux's windows, told apart by their first field
     {
         process_table
+        "$tmux_bin" list-panes -s ${target[@]+"${target[@]}"} -F $'P\t#{window_id}\t#{pane_pid}' 2>/dev/null
         "$tmux_bin" list-windows ${target[@]+"${target[@]}"} \
             -F $'#{window_id}\t#{window_index}\t#{window_name}\t#{automatic-rename}\t#{pane_current_command}\t#{pane_pid}\t#{pane_title}' \
             2>/dev/null
     } | awk -F'\t' -v own="$own" "$PICKER_AWK_TEXT"'
         BEGIN { text_init() }
+        /^P\t/ { panes[$2] = panes[$2] " " $3; next }
         !/^@/ { split($0, p, " "); parent[p[1]] = p[2]; name[p[1]] = p[3]; next }
+        # The kind of a window: claude if any of its panes runs Claude, else
+        # picker if any runs the picker. Its pane_pid when tmux listed no panes
+        function window_kind(id, root,   list, n, i, k, found) {
+            if (!(id in panes)) return kind(root)
+            n = split(panes[id], list, " ")
+            found = ""
+            for (i = 1; i <= n; i++) {
+                k = kind(list[i])
+                if (k == "claude") return k
+                if (k == "picker") found = k
+            }
+            return found
+        }
         function kind(root,   pid, q, d, n, found) {
             found = ""
             for (pid in parent) {
@@ -250,8 +271,8 @@ other_windows() {
         }
         $1 == own { next }
         {
-            k = kind($6)
-            named = ($4 == "0")
+            k = window_kind($1, $6)
+            named = ($4 == "0" && $3 != $5)
             label = ($5 != "") ? $5 : $3
             if (!named && k == "picker") label = "picker"
             if (!named && k == "claude") {

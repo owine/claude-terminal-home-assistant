@@ -185,6 +185,16 @@ case "$1" in
         printf '@16\t9\tbash\t1\tbash\t900\tcf20bb75dfe5\n'
         printf '@17\t10\t[tmux]\t1\tbash\t1000\t✳ Copy mode\n'
         printf '@18\t11\tbash\t1\thtop\t1100\thomeassistant\n'
+        printf '@19\t12\tbash\t1\tbash\t1200\thomeassistant\n'
+        printf '@20\t13\tbash\t0\tbash\t1300\t✳ Global rename off\n'
+        ;;
+    list-panes)
+        # "P", window, pane pid: one pane each, except @19, split, whose
+        # Claude runs in its second pane (the first, active, is a shell)
+        for w in "@1 100" "@4 200" "@7 300" "@9 400" "@11 500" "@12 600" "@13 700" \
+                 "@15 800" "@16 900" "@17 1000" "@18 1100" "@19 1200" "@19 1210" "@20 1300"; do
+            printf 'P\t%s\t%s\n' ${w}
+        done
         ;;
     select-window) echo "$*" >> "$TMUX_LOG" ;;
 esac
@@ -200,7 +210,8 @@ for entry in "100 1 bash" "101 100 claude-session-" \
              "200 1 bash" "201 200 claude-session-" "202 201 2.1.327" \
              "300 1 bash" "400 1 bash" "401 400 claude" "500 1 bash" "501 500 claude" \
              "600 1 2.1.327" "700 1 bash" "701 700 claude" "800 1 bash" "801 800 claude-session-" \
-             "900 1 bash" "901 900 claude" "1000 1 bash" "1001 1000 claude" "1100 1 bash"; do
+             "900 1 bash" "901 900 claude" "1000 1 bash" "1001 1000 claude" "1100 1 bash" \
+             "1200 1 bash" "1210 1 bash" "1211 1210 claude" "1300 1 bash" "1301 1300 claude"; do
     read -r pid ppid pname <<<"$entry"
     mkdir -p "$fake_proc/$pid"
     printf 'Name:\t%s\nUmask:\t0022\nState:\tS\nPid:\t%s\nPPid:\t%s\n' "$pname" "$pid" "$ppid" \
@@ -232,15 +243,18 @@ assert_eq "a title without the mark (tmux's default, the host name) is not a con
 assert_eq "tmux's own names are not hand-set: copy mode's [tmux] still shows the conversation" \
     "Copy mode|claude" "$(label_of @17)"
 assert_eq "a window running something else is labelled by its command" "htop|" "$(label_of @18)"
+assert_eq "a split window runs Claude if any of its panes does" "claude|claude" "$(label_of @19)"
+assert_eq "automatic-rename off everywhere is not a hand-set name" \
+    "Global rename off|claude" "$(label_of @20)"
 assert_eq "windows are listed in tmux's order, with their numbers" \
-    "@4:2 @7:3 @9:4 @11:5 @12:6 @13:7 @15:8 @16:9 @17:10 @18:11" "$(cut -f1,2 <<<"$windows" | tr '\t\n' ': ' | sed 's/ $//')"
+    "@4:2 @7:3 @9:4 @11:5 @12:6 @13:7 @15:8 @16:9 @17:10 @18:11 @19:12 @20:13" "$(cut -f1,2 <<<"$windows" | tr '\t\n' ': ' | sed 's/ $//')"
 
 assert_eq "outside tmux, no windows" "" "$(TMUX='' other_windows)"
 assert_eq "without tmux to ask, no windows" "" "$(PICKER_TMUX="$win_dir/missing" other_windows)"
 
 summary=$(printf '%s\n' "$windows" | describe_windows)
 assert_eq "the summary cuts names at 16 characters, not mid-letter, and wraps" \
-    "  Other windows: 2 claude, 3 bash, 4 build,${nl}    5 Fix the kitchen…, 6 Überprüfe die K…,${nl}    7 claude, 8 picker, 9 claude,${nl}    10 Copy mode, 11 htop" \
+    "  Other windows: 2 claude, 3 bash, 4 build,${nl}    5 Fix the kitchen…, 6 Überprüfe die K…,${nl}    7 claude, 8 picker, 9 claude,${nl}    10 Copy mode, 11 htop, 12 claude,${nl}    13 Global rename o…" \
     "$summary"
 
 # Characters, counted without a locale: every byte but UTF-8's continuations
