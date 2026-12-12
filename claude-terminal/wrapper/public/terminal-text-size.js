@@ -95,6 +95,19 @@
             return size;
         }
 
+        // Another tab of this page saved a size (its `storage` event): take
+        // it, so this tab shows it too and its next step starts from it
+        // rather than writing back the size it loaded at start.
+        function reload() {
+            const saved = load(storage);
+            if (saved !== size) {
+                size = saved;
+                apply();
+                onChange(size);
+            }
+            return size;
+        }
+
         onChange(size);
 
         return {
@@ -102,6 +115,7 @@
             set,
             step: (delta) => set(size + delta),
             reset: () => set(DEFAULT_SIZE),
+            reload,
             attach(next) {
                 term = next || null;
                 apply();

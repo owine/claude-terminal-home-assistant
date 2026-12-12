@@ -163,3 +163,23 @@ test('a terminal that throws is logged, never thrown to the load handler', () =>
     assert.doesNotThrow(() => control.step(1));
     assert.strictEqual(logged.length, 2);
 });
+
+test('reload takes a size another tab saved, without writing it back', () => {
+    const storage = memoryStorage({ [STORAGE_KEY]: '14' });
+    const seen = [];
+    const control = createTextSize({ storage, onChange: (s) => seen.push(s) });
+    const term = fakeTerm();
+    control.attach(term);
+    storage.data[STORAGE_KEY] = '20';   // the other tab
+    assert.strictEqual(control.reload(), 20);
+    assert.strictEqual(term.options.fontSize, 20);
+    assert.deepStrictEqual(seen, [14, 20]);
+    // Its next step starts from 20, not the 14 it loaded at start
+    assert.strictEqual(control.step(1), 21);
+    // Cleared in the other tab: back to the default
+    delete storage.data[STORAGE_KEY];
+    assert.strictEqual(control.reload(), DEFAULT_SIZE);
+    // Nothing new: no report
+    control.reload();
+    assert.deepStrictEqual(seen, [14, 20, 21, DEFAULT_SIZE]);
+});

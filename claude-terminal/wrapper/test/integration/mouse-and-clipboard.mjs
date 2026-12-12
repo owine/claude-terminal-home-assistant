@@ -3602,6 +3602,18 @@ async function checkTextSize(browser, url) {
         check('the size is applied again after a reload',
             await waitFor(async () => (await state()).size === 16), true);
 
+        // A second tab follows a change made in the first (storage event)
+        const other = await context.newPage();
+        await other.goto(url, { waitUntil: 'load' });
+        const otherWrapper = await wrapperFrame(other);
+        await waitFor(() => otherWrapper.evaluate(`${TERM}.options.fontSize === 16`));
+        await wrapper.click('#text-size-btn');
+        await wrapper.click('#text-size-larger');
+        check('another tab takes the new size at once',
+            await waitFor(() => otherWrapper.evaluate(`${TERM}.options.fontSize === 17`)), true);
+        await other.close();
+        await waitFor(async () => !(await state()).open, { timeout: 3000 });
+
         await wrapper.click('#text-size-btn');
         await wrapper.click('#text-size-value');
         const reset = await state();

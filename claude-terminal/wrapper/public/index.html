@@ -1636,6 +1636,18 @@
         const HANDLERS_REGISTERED = Symbol('wrapperTerminalHandlers');
         const FIT_WATCHED = Symbol('wrapperTerminalFitWatch');
 
+        // How the page was last pointed at: 'mouse', 'touch', 'pen', or ''
+        // (nothing yet). Header controls give the terminal the focus back when
+        // they close, but not after a touch or a pen: focusing the terminal
+        // there can raise the on-screen keyboard (Android does outside a tap).
+        // Read per use, not once from (pointer: fine): a tablet with a mouse
+        // attached does both.
+        let lastPointerType = '';
+        document.addEventListener('pointerdown', (e) => { lastPointerType = e.pointerType || ''; }, true);
+        function refocusAllowed() {
+            return lastPointerType !== 'touch' && lastPointerType !== 'pen';
+        }
+
         // Aa: A- / size / A+ for the terminal's text size, in this browser only
         // (terminal-text-size.js). The load handler attaches each new terminal.
         const textSize = setupTextSizeControl();
@@ -1667,17 +1679,16 @@
             });
 
             let idle = null;
-            // With a mouse, the terminal gets the focus back on close. Not on a
-            // touch screen: focusing it there can bring up the keyboard
-            // (Android does outside a tap), which nobody asked for.
-            const refocusOnClose = window.matchMedia?.('(pointer: fine)').matches;
+            // refocus: true to give the terminal the focus back unless the
+            // control was last used by touch (refocusAllowed); 'keyboard'
+            // always, since Escape means a keyboard is at hand.
             function close(refocus) {
                 clearTimeout(idle);
                 idle = null;
                 if (popover.hidden) return;
                 popover.hidden = true;
                 button.setAttribute('aria-expanded', 'false');
-                if (refocus && refocusOnClose) {
+                if (refocus === 'keyboard' || (refocus && refocusAllowed())) {
                     try { document.getElementById('terminal-frame').contentWindow?.term?.focus(); } catch (e) { /* gone */ }
                 }
             }
@@ -1715,9 +1726,13 @@
                 if (!wrap.contains(e.target)) close(false);
             });
             document.addEventListener('keydown', (e) => {
-                if (e.key === 'Escape' && !popover.hidden) close(true);
+                if (e.key === 'Escape' && !popover.hidden) close('keyboard');
             });
             window.addEventListener('blur', () => close(false));
+            // Another tab changed the size (null: its storage was cleared)
+            window.addEventListener('storage', (e) => {
+                if (e.key === api.STORAGE_KEY || e.key === null) control.reload();
+            });
             return control;
         }
 
