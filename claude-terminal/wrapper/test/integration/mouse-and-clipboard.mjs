@@ -3666,15 +3666,45 @@ async function checkWindowBar(browser, url) {
     try {
         await page.goto(url, { waitUntil: 'load' });
         const wrapper = await wrapperFrame(page);
+        // A click that cannot happen is a FAIL with what the bar looked like
+        // and a screenshot, not an exception that ends the run unexplained
+        const diagnose = () => wrapper.evaluate(`(async () => {
+            const h = document.getElementById('header');
+            const bar = document.getElementById('window-bar');
+            const box = (e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round); };
+            let api;
+            try { const r = await fetch('api/windows', { cache: 'no-store' }); api = r.status + ' ' + (await r.text()).slice(0, 300); } catch (e) { api = String(e); }
+            return { viewport: [innerWidth, innerHeight], header: [h.className, h.offsetHeight], barHidden: bar.hidden,
+                bar: box(bar), barScroll: [bar.scrollWidth, bar.clientWidth],
+                menu: getComputedStyle(document.getElementById('window-menu-btn')).display,
+                tabs: [...bar.querySelectorAll('.window-tab')].map((t) => [t.className, t.textContent, box(t)]),
+                status: document.getElementById('status').textContent,
+                version: document.getElementById('addon-version').textContent, api };
+        })()`);
+        const tap = async (selector, what) => {
+            try {
+                await wrapper.click(selector, { timeout: 10000 });
+                return true;
+            } catch (err) {
+                let state;
+                try { state = await diagnose(); } catch (e) { state = String(e); }
+                check(`${what}: could click ${selector}`, { error: String(err.message).split('\n')[0], state }, () => false);
+                try {
+                    mkdirSync(ARTIFACTS, { recursive: true });
+                    await page.screenshot({ path: `${ARTIFACTS}window-bar-${browser.browserType().name()}.png` });
+                } catch { /* best effort */ }
+                return false;
+            }
+        };
         const tabs = () => wrapper.evaluate(`[...document.querySelectorAll('#window-bar .window-tab')]
             .map((t) => ({ id: t.querySelector('.window-select').dataset.id, active: t.classList.contains('active') }))`);
         check('the window bar shows a tab per tmux window',
             await waitFor(async () => (await tabs()).length === before.length, { timeout: 10000 }), true);
 
-        await wrapper.click('#window-new-btn');
+        if (!await tap('#window-new-btn', '+')) return;
         // Low memory asks first; a CI runner has plenty, but answer if asked
         if (await wrapper.evaluate(`document.getElementById('window-confirm-modal').classList.contains('active')`)) {
-            await wrapper.click('#window-confirm-ok');
+            if (!await tap('#window-confirm-ok', 'low memory OK')) return;
         }
         check('+ opens a tmux window and makes it current',
             await waitFor(() => ids().length === before.length + 1 && !before.includes(activeId())), true);
@@ -3684,19 +3714,19 @@ async function checkWindowBar(browser, url) {
         check('the bar shows it as the current tab',
             await waitFor(async () => (await tabs()).some((t) => t.id === added && t.active)), true);
 
-        await wrapper.click(`#window-bar .window-select[data-id="${before[0]}"]`);
+        if (!await tap(`#window-bar .window-select[data-id="${before[0]}"]`, 'tab 1')) return;
         check('a tab click switches tmux to that window', await waitFor(() => activeId() === before[0]), true);
 
         // ✕ shows on the current tab: switch back, then close the new one
-        await wrapper.click(`#window-bar .window-select[data-id="${added}"]`);
+        if (!await tap(`#window-bar .window-select[data-id="${added}"]`, 'new tab')) return;
         await waitFor(async () => (await tabs()).some((t) => t.id === added && t.active));
-        await wrapper.click(`#window-bar .window-tab.active .window-close`);
+        if (!await tap('#window-bar .window-tab.active .window-close', '✕')) return;
         check('✕ asks before closing',
             await wrapper.evaluate(`document.getElementById('window-confirm-modal').classList.contains('active')`), true);
-        await wrapper.click('#window-confirm-cancel');
+        if (!await tap('#window-confirm-cancel', 'Cancel')) return;
         check('and Cancel keeps the window', ids().includes(added), true);
-        await wrapper.click(`#window-bar .window-tab.active .window-close`);
-        await wrapper.click('#window-confirm-ok');
+        if (!await tap('#window-bar .window-tab.active .window-close', '✕ again')) return;
+        if (!await tap('#window-confirm-ok', 'OK')) return;
         check('OK closes it in tmux', await waitFor(() => !ids().includes(added)), true);
 
         // A phone: one button instead of the tabs, and still two header rows
@@ -3714,7 +3744,7 @@ async function checkWindowBar(browser, url) {
             { compact: phone.compact, menu: phone.menu }, (p) => p.compact && p.menu);
         check('which shares the second row with the input, Aa and the others',
             phone, (p) => Math.abs(p.button - p.input) < 12 && Math.abs(p.aa - p.files) < 6 && Math.abs(p.files - p.input) < 12);
-        await wrapper.click('#window-menu-btn');
+        if (!await tap('#window-menu-btn', '🪟')) return;
         check('the 🪟 button lists the windows',
             await wrapper.evaluate(`document.querySelectorAll('#windows-list .window-row').length`), before.length);
         await wrapper.evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`);
