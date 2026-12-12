@@ -353,6 +353,11 @@ The terminal starts directly in your `/config` directory, giving you immediate a
 
 The terminal is one tmux session, and it can hold several windows, each with its own Claude or shell: a second Claude while the first works through a long task, or a shell beside a Claude you don't want to interrupt. Every window keeps running when you switch away or close the panel.
 
+**The window bar.** The header shows a tab for each window, with its number and what it runs: a Claude by its conversation's name once Claude has given it one (the topic it shows as the terminal title, usually the name `/resume` lists), otherwise `claude`, `picker` or the running command, or the name you gave the window with `Ctrl+B ,`. The tooltip adds its memory use. A green dot marks a busy window you aren't looking at: a Claude that is working, or still running a command in the background, or a shell running a command. When the tabs don't fit (on a phone), one button, `🪟 2/3`, opens the same list.
+- **+** (**New window** in the list) opens a window that starts like the first one: Claude, or the session picker with `auto_launch_claude` off. With less than about 1 GB of memory free, it asks first
+- **✕** closes a window after asking. It shows on the current tab, on the others with a mouse on hover, and on each row of the list. A busy window gets a warning, with **Cancel** selected so Enter doesn't close it by habit. A Claude's conversation is saved, and `claude -r` resumes it. The last window can't be closed this way
+- Windows opened or switched with the tmux keys show up in the bar within a few seconds
+
 **Every browser shows the same windows.** Each phone, tablet, computer and tab attaches to that one session, through Home Assistant or the direct port alike. A window opened on one appears on all of them, and switching windows on one switches them all. That is what lets you start something on one device and carry on from another, but it also means two devices can't show different windows at the same time.
 
 **tmux keys.** tmux's prefix is **Ctrl+B**: press it, let go, then press the key. The header's key buttons have no Ctrl+B, so this needs a keyboard.
@@ -388,6 +393,7 @@ The terminal is one tmux session, and it can hold several windows, each with its
 - **File Uploads from the Terminal**: Paste (Ctrl+V), drop or pick (📎) any file, and its path is typed at the prompt for Claude
 - **Files Sidebar**: Browse, preview and download files in `/config` (folders as a zip), see recently changed files, browse Claude Code's scratchpad, and run Home Assistant's configuration check
 - **Terminal Text Size**: **Aa** in the header sets the terminal's text size, kept per browser, without zooming the rest of Home Assistant
+- **Window Bar**: tabs in the header for the terminal's windows, to switch, open and close them without tmux keys (see [Running More Than One Claude](#running-more-than-one-claude))
 - **Direct Config Access**: Terminal starts in `/config` for immediate access to all Home Assistant files
 - **Simple Setup**: Uses OAuth for easy authentication
 - **Home Assistant Integration**: Access directly from your dashboard

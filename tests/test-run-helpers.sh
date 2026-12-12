@@ -878,6 +878,13 @@ assert_eq "and ttyd's session is the one created at boot, same arguments" \
     "$boot" "$(printf '%s\n' "$ttyd_cmd" | sed '1,2d')"
 assert_contains "which name the session, start in the working directory and set the terminal PATH" \
     "$(printf '%s\n' "$boot" | tr '\n' ' ')" "-s claude -x 200 -y 50 -c /config -e PATH=/terminal/path "
-unset stubs boot ttyd_cmd
+# The window bar's new windows run the same launch command, from the session
+# environment (wrapper/windows-api.js)
+launch=$(printf '%s\n' "$boot" | sed -n 's/^CTP_LAUNCH_COMMAND=//p')
+assert_contains "the session environment carries the launch command for new windows" \
+    "$launch" "claude"
+assert_contains "the same command the first window runs" \
+    "$(printf '%s\n' "$boot" | tail -1)" "$launch; exec bash -l"
+unset stubs boot ttyd_cmd launch
 
 finish_suite

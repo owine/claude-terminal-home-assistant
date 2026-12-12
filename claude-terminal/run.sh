@@ -1233,11 +1233,18 @@ wait_for_http() {
 # `tmux show-environment` looks right while the pane is not. The pane's
 # `bash -l` is what sets it, through /etc/profile.d/persistent-packages.sh
 # (see set_path_orders).
+#
+# CTP_LAUNCH_COMMAND: the launch command again, in the session environment,
+# for the header's window bar. A window it opens (wrapper/windows-api.js)
+# runs it the way the first window does, so it starts Claude, or the session
+# picker with auto_launch_claude off. Not CLAUDE_*: Claude Code reads that
+# namespace.
 tmux_session_args() {
     local launch_command="$1"
     local workdir="$2"
     TMUX_SESSION_ARGS=(-s claude -x 200 -y 50 -c "$workdir"
         -e "PATH=${TERMINAL_PATH:-$PATH}"
+        -e "CTP_LAUNCH_COMMAND=$launch_command"
         "TERM=xterm-256color COLORTERM=truecolor bash -l -c \"$launch_command; exec bash -l\"")
 }
 

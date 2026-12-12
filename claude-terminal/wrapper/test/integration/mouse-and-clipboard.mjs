@@ -3648,6 +3648,88 @@ async function checkTextSize(browser, url) {
     }
 }
 
+// The window bar (window-bar.js + windows-api.js) against the real tmux: +
+// opens a window in the session's folder, a tab switches, ✕ asks and closes.
+// tmux is asked what happened, not the page. Leaves the session as it found
+// it: one window, the first.
+async function checkWindowBar(browser, url) {
+    const ids = () => dexec(['tmux', 'list-windows', '-t', '=claude', '-F', '#{window_id}']).split('\n').filter(Boolean);
+    const activeId = () => tmux('#{window_id}');
+    const before = ids();
+    const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1280, height: 720 } });
+    const page = await context.newPage();
+    // An unexpected leftover must not survive into the next check
+    const cleanup = () => {
+        for (const id of ids()) if (!before.includes(id)) dexec(['tmux', 'kill-window', '-t', id], { stdio: 'ignore' });
+        dexec(['tmux', 'select-window', '-t', before[0]], { stdio: 'ignore' });
+    };
+    try {
+        await page.goto(url, { waitUntil: 'load' });
+        const wrapper = await wrapperFrame(page);
+        const tabs = () => wrapper.evaluate(`[...document.querySelectorAll('#window-bar .window-tab')]
+            .map((t) => ({ id: t.querySelector('.window-select').dataset.id, active: t.classList.contains('active') }))`);
+        check('the window bar shows a tab per tmux window',
+            await waitFor(async () => (await tabs()).length === before.length, { timeout: 10000 }), true);
+
+        await wrapper.click('#window-new-btn');
+        // Low memory asks first; a CI runner has plenty, but answer if asked
+        if (await wrapper.evaluate(`document.getElementById('window-confirm-modal').classList.contains('active')`)) {
+            await wrapper.click('#window-confirm-ok');
+        }
+        check('+ opens a tmux window and makes it current',
+            await waitFor(() => ids().length === before.length + 1 && !before.includes(activeId())), true);
+        const added = ids().find((id) => !before.includes(id));
+        check('the new window starts in the session\'s folder, not the wrapper\'s',
+            dexec(['tmux', 'display', '-p', '-t', added, '#{pane_current_path}']).trim(), '/config');
+        check('the bar shows it as the current tab',
+            await waitFor(async () => (await tabs()).some((t) => t.id === added && t.active)), true);
+
+        await wrapper.click(`#window-bar .window-select[data-id="${before[0]}"]`);
+        check('a tab click switches tmux to that window', await waitFor(() => activeId() === before[0]), true);
+
+        // ✕ shows on the current tab: switch back, then close the new one
+        await wrapper.click(`#window-bar .window-select[data-id="${added}"]`);
+        await waitFor(async () => (await tabs()).some((t) => t.id === added && t.active));
+        await wrapper.click(`#window-bar .window-tab.active .window-close`);
+        check('✕ asks before closing',
+            await wrapper.evaluate(`document.getElementById('window-confirm-modal').classList.contains('active')`), true);
+        await wrapper.click('#window-confirm-cancel');
+        check('and Cancel keeps the window', ids().includes(added), true);
+        await wrapper.click(`#window-bar .window-tab.active .window-close`);
+        await wrapper.click('#window-confirm-ok');
+        check('OK closes it in tmux', await waitFor(() => !ids().includes(added)), true);
+
+        // A phone: one button instead of the tabs, and still two header rows
+        await page.setViewportSize({ width: 360, height: 740 });
+        await wrapper.evaluate(`document.getElementById('status').textContent = ''`);
+        await sleep(400);   // #status animates its padding
+        const phone = await wrapper.evaluate(`(() => {
+            const top = (id) => Math.round(document.getElementById(id).getBoundingClientRect().top);
+            const menu = document.getElementById('window-menu-btn');
+            return { compact: document.getElementById('header').classList.contains('windows-compact'),
+                menu: getComputedStyle(menu).display !== 'none', aa: top('text-size-wrap'),
+                files: top('files-btn'), input: top('paste-input'), button: top('window-menu-btn') };
+        })()`);
+        check('on a 360px screen the tabs give way to one 🪟 button',
+            { compact: phone.compact, menu: phone.menu }, (p) => p.compact && p.menu);
+        check('which shares the second row with the input, Aa and the others',
+            phone, (p) => Math.abs(p.button - p.input) < 12 && Math.abs(p.aa - p.files) < 6 && Math.abs(p.files - p.input) < 12);
+        await wrapper.click('#window-menu-btn');
+        check('the 🪟 button lists the windows',
+            await wrapper.evaluate(`document.querySelectorAll('#windows-list .window-row').length`), before.length);
+        await wrapper.evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`);
+
+        // The last window is never closed from here
+        if (before.length === 1) {
+            const status = await wrapper.evaluate(`fetch('api/windows/${before[0]}/close', { method: 'POST' }).then((r) => r.status)`);
+            check('the API refuses to close the last window', status, 409);
+        }
+    } finally {
+        await context.close();
+        cleanup();
+    }
+}
+
 async function run(engine, mode, url) {
     console.log(`\n=== ${engine.name()} / ${mode} ===`);
     const failuresBefore = failures;
@@ -4165,6 +4247,7 @@ async function run(engine, mode, url) {
     await checkViewportFitMissing(browser, url);
     await checkShiftEnter(browser, url);
     await checkTextSize(browser, url);
+    await checkWindowBar(browser, url);
     dexec(['rm', '-rf', SIDEBAR_DIR, ZIP_CAP_DIR]);
 
     if (failures > failuresBefore) {
