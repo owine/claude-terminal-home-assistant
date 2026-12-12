@@ -136,6 +136,208 @@
             font-variant-numeric: tabular-nums;
         }
 
+        /* Window bar (window-bar.js). Tabs while they fit on the header's
+           row; #header.windows-compact swaps them for #window-menu-btn. */
+        #window-bar {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            min-width: 0;
+            max-width: 100%;
+            overflow: hidden;
+            flex: 0 1 auto;
+        }
+
+        #window-bar[hidden],
+        #window-menu-btn[hidden],
+        #header.windows-compact #window-bar {
+            display: none;
+        }
+
+        #header:not(.windows-compact) #window-menu-btn {
+            display: none;
+        }
+
+        #window-menu-btn {
+            white-space: nowrap;
+            flex-shrink: 0;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .window-tab {
+            display: flex;
+            align-items: center;
+            flex-shrink: 0;
+            background: #3d3d3d;
+            border: 1px solid #555;
+            border-radius: 4px;
+            max-width: 180px;
+        }
+
+        .window-tab.active {
+            background: #1e1e1e;
+            border-color: #007acc;
+        }
+
+        .window-tab .window-select {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            min-width: 0;
+            background: none;
+            border: none;
+            color: #ccc;
+            font-size: 12px;
+            padding: 3px 8px;
+            cursor: pointer;
+        }
+
+        .window-tab.active .window-select {
+            color: #fff;
+        }
+
+        .window-name {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .window-busy {
+            color: #4ec9b0;
+            font-size: 9px;
+        }
+
+        .window-close {
+            background: none;
+            border: none;
+            color: #888;
+            font-size: 11px;
+            padding: 3px 6px 3px 0;
+            cursor: pointer;
+        }
+
+        .window-close:hover {
+            color: #f48771;
+        }
+
+        /* ✕ on the current tab always; on the others with a mouse, on hover.
+           A single window has none: the last one is not closed from here. */
+        .window-tab:not(.active) .window-close {
+            visibility: hidden;
+        }
+
+        @media (hover: hover) {
+            .window-tab:hover .window-close {
+                visibility: visible;
+            }
+        }
+
+        #window-bar.single .window-close {
+            display: none;
+        }
+
+        #window-new-btn {
+            background: #3d3d3d;
+            border: 1px solid #555;
+            border-radius: 4px;
+            color: #ccc;
+            font-size: 13px;
+            line-height: 1;
+            padding: 3px 8px;
+            cursor: pointer;
+            flex-shrink: 0;
+        }
+
+        #window-new-btn:hover {
+            background: #4d4d4d;
+        }
+
+        .window-modal {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.8);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 2000;
+        }
+
+        .window-modal.active {
+            display: flex;
+        }
+
+        .window-modal-content {
+            background: #2d2d2d;
+            border-radius: 8px;
+            padding: 20px;
+            max-width: 440px;
+            width: 90%;
+            border: 1px solid #3d3d3d;
+            color: #ccc;
+            font-size: 14px;
+            line-height: 1.5;
+        }
+
+        .window-modal-content.warn {
+            border: 2px solid #d19a66;
+        }
+
+        .window-modal-title {
+            font-size: 17px;
+            font-weight: 500;
+            margin-bottom: 12px;
+            color: #fff;
+            overflow-wrap: anywhere;
+        }
+
+        #window-confirm-text {
+            margin-bottom: 16px;
+        }
+
+        #windows-list {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            max-height: 50vh;
+            overflow-y: auto;
+        }
+
+        .window-row {
+            display: flex;
+            align-items: center;
+            background: #1e1e1e;
+            border: 1px solid #3d3d3d;
+            border-radius: 4px;
+        }
+
+        .window-row.active {
+            border-color: #007acc;
+        }
+
+        .window-row .window-select {
+            flex: 1;
+            min-width: 0;
+            text-align: left;
+            background: none;
+            border: none;
+            color: #ccc;
+            font-size: 14px;
+            padding: 10px 12px;
+            cursor: pointer;
+            overflow-wrap: anywhere;
+        }
+
+        .window-row .window-close {
+            font-size: 14px;
+            padding: 10px 14px;
+        }
+
+        #windows-memory {
+            color: #888;
+            font-size: 12px;
+            margin: 10px 0 14px;
+        }
+
         #voice-btn.recording {
             background: #d9534f;
             animation: pulse 1.5s infinite;
@@ -535,6 +737,22 @@
             font-family: 'SF Mono', 'Consolas', 'Liberation Mono', monospace;
             flex: 1;
             min-width: 80px;
+        }
+
+        /* Room on a phone's second row for the window bar's 🪟 button beside
+           Aa and the others: from 360px up, keys on one row and input plus
+           buttons on the next (measured in WebKit). The input keeps 64px,
+           enough to paste into. After .header-btn's and #paste-input's own
+           rules, which it overrides. */
+        @media (max-width: 420px) {
+            .header-btn {
+                padding-left: 6px;
+                padding-right: 6px;
+            }
+
+            #paste-input {
+                min-width: 64px;
+            }
         }
 
         #paste-input::placeholder {
@@ -1297,6 +1515,13 @@
             <button class="ctrl-btn" data-input="newline" title="Shift+Enter (in Claude: new line without sending)" aria-label="Shift+Enter, new line">&#8679;&#8629;</button>
             <button class="ctrl-btn" data-input="\r" title="Enter / Return">Enter</button>
 
+            <!-- Window bar (window-bar.js): a tab per tmux window while they
+                 fit, otherwise the one button and its list. Filled once
+                 api/windows answers. -->
+            <div id="window-bar" role="toolbar" aria-label="Terminal windows" hidden></div>
+            <button id="window-menu-btn" class="header-btn" type="button" title="Terminal windows"
+                    aria-haspopup="dialog" hidden></button>
+
             <!-- Paste input bar -->
             <input type="text" id="paste-input" placeholder="Type or paste here..." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="send">
             <button id="send-btn" title="Send to terminal">&#9166;</button>
@@ -1458,6 +1683,30 @@
     </div>
 
     <!-- Voice Input Modal -->
+    <div id="windows-modal" class="window-modal">
+        <div class="window-modal-content" role="dialog" aria-modal="true" aria-labelledby="windows-modal-title">
+            <div id="windows-modal-title" class="window-modal-title">&#129695; Windows</div>
+            <div id="windows-list"></div>
+            <div id="windows-memory"></div>
+            <div class="modal-buttons">
+                <button id="windows-new-btn" class="modal-btn modal-btn-primary" type="button">+ New window</button>
+                <button id="windows-close-btn" class="modal-btn modal-btn-secondary" type="button">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="window-confirm-modal" class="window-modal">
+        <div id="window-confirm-content" class="window-modal-content" role="alertdialog" aria-modal="true"
+             aria-labelledby="window-confirm-title" aria-describedby="window-confirm-text">
+            <div id="window-confirm-title" class="window-modal-title"></div>
+            <div id="window-confirm-text"></div>
+            <div class="modal-buttons">
+                <button id="window-confirm-ok" class="modal-btn modal-btn-danger" type="button">OK</button>
+                <button id="window-confirm-cancel" class="modal-btn modal-btn-secondary" type="button">Cancel</button>
+            </div>
+        </div>
+    </div>
+
     <div id="voice-modal">
         <div id="voice-modal-content">
             <div id="voice-modal-title">🎤 Voice Input</div>
@@ -1481,6 +1730,7 @@
     <script src="viewport-fit.js"></script>
     <script src="terminal-reconnect.js"></script>
     <script src="terminal-text-size.js"></script>
+    <script src="window-bar.js"></script>
     <script>
         let ttydPort = 7681;
 
@@ -1734,6 +1984,295 @@
                 if (e.key === api.STORAGE_KEY || e.key === null) control.reload();
             });
             return control;
+        }
+
+        // The window bar: the tmux windows of the session, from api/windows
+        // (windows-api.js), polled while the page is visible. Wording and
+        // render keys live in window-bar.js; this is the DOM.
+        setupWindowBar();
+
+        function setupWindowBar() {
+            const WB = window.WindowBar;
+            const header = document.getElementById('header');
+            const bar = document.getElementById('window-bar');
+            const menuBtn = document.getElementById('window-menu-btn');
+            const listModal = document.getElementById('windows-modal');
+            const list = document.getElementById('windows-list');
+            const memoryLine = document.getElementById('windows-memory');
+            const confirmModal = document.getElementById('window-confirm-modal');
+            const confirmContent = document.getElementById('window-confirm-content');
+            const confirmTitle = document.getElementById('window-confirm-title');
+            const confirmText = document.getElementById('window-confirm-text');
+            const confirmOk = document.getElementById('window-confirm-ok');
+            const confirmCancel = document.getElementById('window-confirm-cancel');
+            if (!WB) {
+                console.error('[wrapper] window-bar.js did not load');
+                return;
+            }
+            let state = null;
+            let timer = null;
+            let confirmResolve = null;
+            let shownKey = '';
+            let opening = false;
+            // Every request takes a number; an answer older than the one
+            // shown is dropped, so a poll sent before a close cannot bring
+            // the closed window back when it lands after it
+            let sent = 0;
+            let shown = 0;
+
+            function take(ticket, data) {
+                if (ticket < shown) return false;
+                shown = ticket;
+                state = data;
+                return true;
+            }
+
+            // As the text size control does: back to the terminal unless the
+            // tap came from a touch screen, where it can raise the keyboard
+            function focusTerminal() {
+                if (!refocusAllowed()) return;
+                try { document.getElementById('terminal-frame').contentWindow?.term?.focus(); } catch { /* gone */ }
+            }
+
+            function askConfirm(question) {
+                // One question at a time: a new one answers the last with no
+                answerConfirm(false);
+                confirmTitle.textContent = question.title;
+                confirmText.textContent = question.text;
+                confirmOk.textContent = question.ok;
+                confirmContent.classList.toggle('warn', question.warn);
+                confirmModal.classList.add('active');
+                (question.warn ? confirmCancel : confirmOk).focus();
+                return new Promise((resolve) => { confirmResolve = resolve; });
+            }
+
+            function answerConfirm(value) {
+                confirmModal.classList.remove('active');
+                const resolve = confirmResolve;
+                confirmResolve = null;
+                if (resolve) resolve(value);
+            }
+
+            confirmOk.addEventListener('click', () => answerConfirm(true));
+            confirmCancel.addEventListener('click', () => answerConfirm(false));
+            confirmModal.addEventListener('click', (e) => { if (e.target === confirmModal) answerConfirm(false); });
+
+            async function request(path, method = 'GET') {
+                const res = await fetch(path, { method, cache: 'no-store' });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) throw Object.assign(new Error(data.error || `HTTP ${res.status}`), { status: res.status });
+                return data;
+            }
+
+            function closeButton(w) {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'window-close';
+                btn.textContent = '✕';
+                btn.title = `Close window ${WB.describe(w)}`;
+                btn.setAttribute('aria-label', btn.title);
+                btn.addEventListener('click', (e) => { e.stopPropagation(); closeWindow(w); });
+                return btn;
+            }
+
+            function renderBar() {
+                const key = WB.barKey(state);
+                if (key === shownKey) {
+                    // Only the memory changed: tooltips in place, no rebuild
+                    for (const select of bar.querySelectorAll('.window-select')) {
+                        const w = state.windows.find((x) => x.id === select.dataset.id);
+                        if (w) select.title = WB.details(w);
+                    }
+                    return;
+                }
+                shownKey = key;
+                bar.replaceChildren();
+                bar.classList.toggle('single', state.windows.length < 2);
+                for (const w of state.windows) {
+                    const tab = document.createElement('div');
+                    tab.className = 'window-tab' + (w.active ? ' active' : '');
+                    const select = document.createElement('button');
+                    select.type = 'button';
+                    select.className = 'window-select';
+                    select.dataset.id = w.id;
+                    const name = document.createElement('span');
+                    name.className = 'window-name';
+                    name.textContent = WB.describe(w);
+                    select.append(name);
+                    if (w.busy && !w.active) {
+                        const dot = document.createElement('span');
+                        dot.className = 'window-busy';
+                        dot.textContent = '●';
+                        dot.setAttribute('aria-hidden', 'true');
+                        select.append(dot);
+                    }
+                    select.title = WB.details(w);
+                    select.setAttribute('aria-pressed', String(w.active));
+                    select.addEventListener('click', () => selectWindow(w));
+                    tab.append(select, closeButton(w));
+                    bar.append(tab);
+                }
+                const add = document.createElement('button');
+                add.type = 'button';
+                add.id = 'window-new-btn';
+                add.textContent = '+';
+                add.title = 'Open a new window';
+                add.setAttribute('aria-label', add.title);
+                add.addEventListener('click', newWindow);
+                bar.append(add);
+                menuBtn.textContent = WB.menuText(state);
+                menuBtn.setAttribute('aria-label', `Terminal windows: ${WB.menuText(state)}`);
+            }
+
+            function renderList() {
+                list.replaceChildren();
+                for (const w of state.windows) {
+                    const row = document.createElement('div');
+                    row.className = 'window-row' + (w.active ? ' active' : '');
+                    const select = document.createElement('button');
+                    select.type = 'button';
+                    select.className = 'window-select';
+                    select.textContent = (w.active ? '▸ ' : '') + WB.details(w);
+                    select.addEventListener('click', () => { closeList(); selectWindow(w); });
+                    row.append(select);
+                    if (state.windows.length > 1) row.append(closeButton(w));
+                    list.append(row);
+                }
+                memoryLine.textContent = typeof state.memory?.availableMB === 'number'
+                    ? `Free memory: ${WB.gb(state.memory.availableMB)}` : '';
+            }
+
+            // Tabs while they fit, otherwise the one button and its list. In
+            // a wrapping header "fit" means the tabs make it no taller than
+            // the button does: a bar too long for its row wraps onto a row
+            // of its own rather than shrinking. Both measured in one go,
+            // before the browser paints, so nothing flickers.
+            function fit() {
+                header.classList.add('windows-compact');
+                const compactHeight = header.offsetHeight;
+                header.classList.remove('windows-compact');
+                if (header.offsetHeight > compactHeight || bar.scrollWidth > bar.clientWidth + 1) {
+                    header.classList.add('windows-compact');
+                }
+            }
+
+            function render() {
+                const shown = Boolean(state && state.windows.length);
+                bar.hidden = !shown;
+                menuBtn.hidden = !shown;
+                if (!shown) {
+                    header.classList.remove('windows-compact');
+                    return;
+                }
+                renderBar();
+                fit();
+                if (listModal.classList.contains('active')) renderList();
+            }
+
+            async function refresh() {
+                const ticket = ++sent;
+                try {
+                    take(ticket, await request('api/windows'));
+                } catch (err) {
+                    // 503: no session (not started yet, or between sessions).
+                    // Anything else (a dropped connection, the rate limit)
+                    // keeps the windows shown until the next poll.
+                    if (err.status === 503) take(ticket, null);
+                }
+                render();
+            }
+
+            function schedule() {
+                clearTimeout(timer);
+                timer = null;
+                if (document.visibilityState === 'visible') {
+                    timer = setTimeout(async () => { await refresh(); schedule(); }, WB.POLL_MS);
+                }
+            }
+
+            async function act(path) {
+                const ticket = ++sent;
+                let data;
+                try {
+                    data = await request(path, 'POST');
+                } catch (err) {
+                    setStatus('\u{1FA9F} ' + err.message, 'error');
+                    await refresh();
+                    return false;
+                }
+                // Done, but the windows could not be read just after
+                if (!data.windows) await refresh();
+                else if (take(ticket, data)) render();
+                return true;
+            }
+
+            // Sent even for the tab shown as current: another device may have
+            // switched since the last poll
+            async function selectWindow(w) {
+                await act(`api/windows/${encodeURIComponent(w.id)}/select`);
+                focusTerminal();
+            }
+
+            async function closeWindow(w) {
+                let asked = WB.closeQuestion(w);
+                if (!await askConfirm(asked)) return;
+                // It may have got busy while the question was open: then ask
+                // again, with the warning
+                await refresh();
+                const now = state?.windows?.find((x) => x.id === w.id);
+                if (!now) return;   // closed meanwhile
+                if (now.busy && !asked.warn) {
+                    asked = WB.closeQuestion(now);
+                    if (!await askConfirm(asked)) return;
+                }
+                await act(`api/windows/${encodeURIComponent(w.id)}/close`);
+                focusTerminal();
+            }
+
+            async function newWindow() {
+                // A second tap while the first is still asking or opening
+                // would open a second window
+                if (opening) return;
+                opening = true;
+                try {
+                    closeList();
+                    await refresh();
+                    const low = WB.lowMemoryQuestion(state);
+                    if (low && !await askConfirm(low)) return;
+                    await act('api/windows');
+                    focusTerminal();
+                } finally {
+                    opening = false;
+                }
+            }
+
+            function openList() {
+                if (!state) return;
+                renderList();
+                listModal.classList.add('active');
+                list.querySelector('.window-row.active .window-select')?.focus();
+            }
+
+            function closeList() {
+                listModal.classList.remove('active');
+            }
+
+            menuBtn.addEventListener('click', openList);
+            document.getElementById('windows-new-btn').addEventListener('click', newWindow);
+            document.getElementById('windows-close-btn').addEventListener('click', () => { closeList(); focusTerminal(); });
+            listModal.addEventListener('click', (e) => { if (e.target === listModal) closeList(); });
+            document.addEventListener('keydown', (e) => {
+                if (e.key !== 'Escape') return;
+                if (confirmModal.classList.contains('active')) answerConfirm(false);
+                else if (listModal.classList.contains('active')) closeList();
+            });
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState === 'visible') refresh();
+                schedule();
+            });
+            window.addEventListener('resize', () => { if (state) fit(); });
+
+            refresh().then(schedule);
         }
 
         // Refit the terminal whenever its cell size changes. ttyd (1.7.7, and

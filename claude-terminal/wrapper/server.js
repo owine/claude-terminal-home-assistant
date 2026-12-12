@@ -37,6 +37,7 @@ const {
 const { uploadFilename, isAllowedImageMime, IMAGE_UPLOAD_LIMITS } = require('./upload-naming');
 const { loginNotifierFromEnv } = require('./login-notifier');
 const { createFilesApi, createFilesRouter, createHaCheck } = require('./files-api');
+const { createWindows, createWindowsRouter } = require('./windows-api');
 const { createDownloads, createDownloadRouter, createZipSlots } = require('./files-download');
 const { createScratchpads, createScratchpadRouter } = require('./scratchpad');
 const { createUploads, createUploadRouter, uploadMaxBytes, uploadRequestTimeoutMs } = require('./files-upload');
@@ -68,6 +69,9 @@ const zipLimiter = createRateLimiter({ windowMs: 60000, max: 20, message: 'Too m
 // and answer this limiter's 429 (asked without spending) once it is used up.
 // The integration test budgets its uploads against this max (UPLOAD_LIMIT in
 // test/integration/mouse-and-clipboard.mjs); change both together.
+// Window bar: every open page polls every 3 s (20 a minute), and behind
+// ingress every browser shares one client address: room for 30 pages.
+const windowsLimiter = createRateLimiter({ windowMs: 60000, max: 600, message: 'Too many window requests, try again in a minute' });
 const filesUploadLimiter = createRateLimiter({ windowMs: 60000, max: 60, message: 'Too many uploads, try again in a minute' });
 
 // Ensure upload directory exists
@@ -218,6 +222,10 @@ app.use('/api/scratchpad', createScratchpadRouter({
     zipLimiter,
     zipSlots,
 }));
+
+// Window bar (windows-api.js): the tmux session's windows, to list, switch,
+// open and close from the header.
+app.use('/api/windows', createWindowsRouter({ windows: createWindows(), limiter: windowsLimiter }));
 
 // Proxy endpoint for ttyd terminal
 // This allows ttyd to work through Home Assistant ingress
