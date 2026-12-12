@@ -387,6 +387,7 @@ The terminal is one tmux session, and it can hold several windows, each with its
 - **Claude AI**: Access Claude's AI capabilities for programming, troubleshooting and more
 - **File Uploads from the Terminal**: Paste (Ctrl+V), drop or pick (📎) any file, and its path is typed at the prompt for Claude
 - **Files Sidebar**: Browse, preview and download files in `/config` (folders as a zip), see recently changed files, browse Claude Code's scratchpad, and run Home Assistant's configuration check
+- **Terminal Text Size**: **Aa** in the header sets the terminal's text size, kept per browser, without zooming the rest of Home Assistant
 - **Direct Config Access**: Terminal starts in `/config` for immediate access to all Home Assistant files
 - **Simple Setup**: Uses OAuth for easy authentication
 - **Home Assistant Integration**: Access directly from your dashboard
@@ -898,6 +899,8 @@ See [PERSISTENT_PACKAGES.md](PERSISTENT_PACKAGES.md) for complete guide.
 - **Key buttons**: the header's `^C`, `Tab`, `⇧Tab`, `Esc`, arrow, `⇧↵` and `Enter` buttons send those keys, for phones and tablets without a keyboard. `⇧Tab` (Shift+Tab) is the one Claude uses to switch permission mode
   - `⇧↵` sends Shift+Enter: a new line in Claude's prompt without sending it, which an on-screen keyboard has no key for
   - Two Ctrl+C in a row quit Claude, so after a tap on `^C` the button is dimmed for two seconds and a second tap is ignored. To quit Claude, type `/exit`. Ctrl+C on a real keyboard is not affected
+- **Text size**: the header's **Aa** button opens **A−** / size / **A+**, from 8 to 32 px; tap the size to go back to 13, ttyd's default. The size is kept in this browser, so a phone and a 4K screen each keep their own, and it applies at once. Unlike browser zoom, only the terminal changes, not the rest of Home Assistant. The popover closes a second after the last change, on a tap elsewhere, or with Escape
+  - Every browser shows the same tmux session, and tmux sizes it to the one used most recently: after typing on a phone with a large size, a desktop still open shows the phone's width until you type there
 - **Mouse and selection**: mouse reporting is on by default, so the wheel (and a touch swipe) always scrolls something sensible. Inside a full-screen program that wants the mouse - Claude Code, vim, htop - the wheel scrolls *that program's* view, the same content `PgUp`/`PgDn` moves through. At a shell prompt, where nothing has claimed the mouse, it scrolls tmux history instead. Nothing detects which program is running; tmux routes the wheel to whoever asked for it
   - **Drag to select**: a plain drag selects in tmux and copies to your clipboard automatically when you release
   - **Shift+drag** (**Option+drag** on macOS) selects using the terminal's own selection instead, which reaches into the full scrollback and also copies automatically. Use it when a full-screen app wants the mouse for itself
