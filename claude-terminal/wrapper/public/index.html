@@ -2013,16 +2013,30 @@
             let timer = null;
             let confirmResolve = null;
             let shownKey = '';
+            let opening = false;
+            // Every request takes a number; an answer older than the one
+            // shown is dropped, so a poll sent before a close cannot bring
+            // the closed window back when it lands after it
+            let sent = 0;
+            let shown = 0;
 
-            // As the text size control does: back to the terminal with a
-            // mouse, not on a touch screen, where it can raise the keyboard
-            const refocus = window.matchMedia?.('(pointer: fine)').matches;
+            function take(ticket, data) {
+                if (ticket < shown) return false;
+                shown = ticket;
+                state = data;
+                return true;
+            }
+
+            // As the text size control does: back to the terminal unless the
+            // tap came from a touch screen, where it can raise the keyboard
             function focusTerminal() {
-                if (!refocus) return;
+                if (!refocusAllowed()) return;
                 try { document.getElementById('terminal-frame').contentWindow?.term?.focus(); } catch { /* gone */ }
             }
 
             function askConfirm(question) {
+                // One question at a time: a new one answers the last with no
+                answerConfirm(false);
                 confirmTitle.textContent = question.title;
                 confirmText.textContent = question.text;
                 confirmOk.textContent = question.ok;
@@ -2046,7 +2060,7 @@
             async function request(path, method = 'GET') {
                 const res = await fetch(path, { method, cache: 'no-store' });
                 const data = await res.json().catch(() => ({}));
-                if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+                if (!res.ok) throw Object.assign(new Error(data.error || `HTTP ${res.status}`), { status: res.status });
                 return data;
             }
 
@@ -2156,10 +2170,14 @@
             }
 
             async function refresh() {
+                const ticket = ++sent;
                 try {
-                    state = await request('api/windows');
-                } catch {
-                    state = null;   // not running yet, or between sessions
+                    take(ticket, await request('api/windows'));
+                } catch (err) {
+                    // 503: no session (not started yet, or between sessions).
+                    // Anything else (a dropped connection, the rate limit)
+                    // keeps the windows shown until the next poll.
+                    if (err.status === 503) take(ticket, null);
                 }
                 render();
             }
@@ -2173,35 +2191,59 @@
             }
 
             async function act(path) {
+                const ticket = ++sent;
+                let data;
                 try {
-                    state = await request(path, 'POST');
+                    data = await request(path, 'POST');
                 } catch (err) {
                     setStatus('\u{1FA9F} ' + err.message, 'error');
                     await refresh();
                     return false;
                 }
-                render();
+                // Done, but the windows could not be read just after
+                if (!data.windows) await refresh();
+                else if (take(ticket, data)) render();
                 return true;
             }
 
+            // Sent even for the tab shown as current: another device may have
+            // switched since the last poll
             async function selectWindow(w) {
-                if (!w.active) await act(`api/windows/${encodeURIComponent(w.id)}/select`);
+                await act(`api/windows/${encodeURIComponent(w.id)}/select`);
                 focusTerminal();
             }
 
             async function closeWindow(w) {
-                if (!await askConfirm(WB.closeQuestion(w))) return;
+                let asked = WB.closeQuestion(w);
+                if (!await askConfirm(asked)) return;
+                // It may have got busy while the question was open: then ask
+                // again, with the warning
+                await refresh();
+                const now = state?.windows?.find((x) => x.id === w.id);
+                if (!now) return;   // closed meanwhile
+                if (now.busy && !asked.warn) {
+                    asked = WB.closeQuestion(now);
+                    if (!await askConfirm(asked)) return;
+                }
                 await act(`api/windows/${encodeURIComponent(w.id)}/close`);
                 focusTerminal();
             }
 
             async function newWindow() {
-                closeList();
-                await refresh();
-                const low = WB.lowMemoryQuestion(state);
-                if (low && !await askConfirm(low)) return;
-                await act('api/windows');
-                focusTerminal();
+                // A second tap while the first is still asking or opening
+                // would open a second window
+                if (opening) return;
+                opening = true;
+                try {
+                    closeList();
+                    await refresh();
+                    const low = WB.lowMemoryQuestion(state);
+                    if (low && !await askConfirm(low)) return;
+                    await act('api/windows');
+                    focusTerminal();
+                } finally {
+                    opening = false;
+                }
             }
 
             function openList() {

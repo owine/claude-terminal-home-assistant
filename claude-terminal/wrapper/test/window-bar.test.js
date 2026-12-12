@@ -50,6 +50,11 @@ test('closing a busy window warns, and says what ends', () => {
 test('low memory asks before +, otherwise nothing', () => {
     assert.strictEqual(WB.lowMemoryQuestion({ memory: { low: false, availableMB: 4096, claudeMB: 500 } }), null);
     assert.strictEqual(WB.lowMemoryQuestion(null), null);
+    const unknown = WB.lowMemoryQuestion({ memory: { low: false, availableMB: null, claudeMB: 500 } });
+    assert.strictEqual(unknown.title, 'Free memory unknown');
+    assert.match(unknown.text, /could not be checked, and each Claude uses about 0\.5 GB\. Open another/);
+    assert.strictEqual(unknown.warn, false);
+    assert.match(WB.lowMemoryQuestion({ windows: [] }).text, /^Free memory could not be checked\. Open/);
     const q = WB.lowMemoryQuestion({ memory: { low: true, availableMB: 700, claudeMB: 500 } });
     assert.strictEqual(q.warn, true);
     assert.match(q.text, /Only 0\.7 GB of memory is free, and each Claude uses about 0\.5 GB/);

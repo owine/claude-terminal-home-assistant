@@ -74,8 +74,21 @@
     }
 
     // Asked before + when memory is low; null when it is not
+    // Before a new window. Memory that could not be read is asked about too:
+    // no answer is not the same as enough.
     function lowMemoryQuestion(state) {
-        if (!state || !state.memory || !state.memory.low) return null;
+        if (!state) return null;
+        const memory = state.memory || {};
+        if (typeof memory.availableMB !== 'number') {
+            const each = typeof memory.claudeMB === 'number' ? `, and each Claude uses about ${gb(memory.claudeMB)}` : '';
+            return {
+                title: 'Free memory unknown',
+                text: `Free memory could not be checked${each}. Open another window anyway?`,
+                ok: 'Open anyway',
+                warn: false
+            };
+        }
+        if (!memory.low) return null;
         return {
             title: '⚠️ Low memory',
             text: `Only ${gb(state.memory.availableMB)} of memory is free, and each Claude uses about ` +

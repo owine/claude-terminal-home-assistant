@@ -3656,7 +3656,11 @@ async function checkWindowBar(browser, url) {
     const ids = () => dexec(['tmux', 'list-windows', '-t', '=claude', '-F', '#{window_id}']).split('\n').filter(Boolean);
     const activeId = () => tmux('#{window_id}');
     const before = ids();
-    const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1280, height: 720 } });
+    // 1600 wide: in CI the header's version is a 40-letter commit SHA, and
+    // with WebKit's wider fonts tabs no longer fit beside it at 1280, so the
+    // bar rightly shows the one button instead. Narrow screens are checked
+    // at 360 below.
+    const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1600, height: 720 } });
     const page = await context.newPage();
     // An unexpected leftover must not survive into the next check
     const cleanup = () => {
