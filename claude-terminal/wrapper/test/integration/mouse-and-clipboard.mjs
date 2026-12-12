@@ -3566,6 +3566,76 @@ async function checkShiftEnter(browser, url) {
     }
 }
 
+// The Aa control (terminal-text-size.js): it must reach ttyd's real xterm and
+// refit it, keep the size across a reload, and keep its popover on a phone's
+// screen.
+async function checkTextSize(browser, url) {
+    const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1280, height: 720 } });
+    const page = await context.newPage();
+    try {
+        await page.goto(url, { waitUntil: 'load' });
+        let wrapper = await wrapperFrame(page);
+        const state = () => wrapper.evaluate(`({
+            size: ${TERM}.options.fontSize,
+            cols: ${TERM}.cols,
+            saved: localStorage.getItem('terminalFontSize'),
+            open: !document.getElementById('text-size-popover').hidden
+        })`);
+        // attach() runs right after the wrapper's poll finds `term`
+        await waitFor(async () => (await state()).size === 13);
+        const before = await state();
+        check('text size starts at ttyd\'s default', before.size, 13);
+
+        await wrapper.click('#text-size-btn');
+        check('Aa opens the text size popover', (await state()).open, true);
+        for (let i = 0; i < 3; i++) await wrapper.click('#text-size-larger');
+        const larger = await state();
+        check('A+ sets the terminal\'s font size and saves it',
+            { size: larger.size, saved: larger.saved }, (v) => v.size === 16 && v.saved === '16');
+        check('a larger size refits the terminal to fewer columns',
+            { before: before.cols, after: larger.cols }, (v) => v.after < v.before);
+        check('the popover closes by itself a second after the last change',
+            await waitFor(async () => !(await state()).open, { timeout: 3000 }), true);
+
+        await page.reload({ waitUntil: 'load' });
+        wrapper = await wrapperFrame(page);
+        check('the size is applied again after a reload',
+            await waitFor(async () => (await state()).size === 16), true);
+
+        await wrapper.click('#text-size-btn');
+        await wrapper.click('#text-size-value');
+        const reset = await state();
+        check('tapping the size goes back to the default and forgets it',
+            { size: reset.size, saved: reset.saved }, (v) => v.size === 13 && v.saved === null);
+        await wrapper.evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`);
+        check('Escape closes the popover', (await state()).open, false);
+
+        // A 360px phone: keys on one row, input and buttons on the next. Aa
+        // fits there only while an empty status takes no room (#status:empty);
+        // a third row would cost the terminal a line.
+        await page.setViewportSize({ width: 360, height: 740 });
+        await wrapper.evaluate(`document.getElementById('status').textContent = ''`);
+        await sleep(400);   // #status animates its padding
+        const rows = await wrapper.evaluate(`(() => {
+            const top = (id) => Math.round(document.getElementById(id).getBoundingClientRect().top);
+            return { aa: top('text-size-wrap'), files: top('files-btn'), input: top('paste-input') };
+        })()`);
+        check('on a 360px screen Aa sits on the row of the other header buttons',
+            rows, (r) => Math.abs(r.aa - r.files) < 6 && Math.abs(r.files - r.input) < 12);
+
+        // ...and the popover must stay on screen
+        await wrapper.click('#text-size-btn');
+        const box = await wrapper.evaluate(`(() => {
+            const r = document.getElementById('text-size-popover').getBoundingClientRect();
+            return { left: r.left, right: r.right, width: window.innerWidth };
+        })()`);
+        check('on a 360px screen the popover is fully on screen',
+            box, (b) => b.left >= 0 && b.right <= b.width);
+    } finally {
+        await context.close();
+    }
+}
+
 async function run(engine, mode, url) {
     console.log(`\n=== ${engine.name()} / ${mode} ===`);
     const failuresBefore = failures;
@@ -4082,6 +4152,7 @@ async function run(engine, mode, url) {
     await checkOuterViewportTeardown(browser, mode, url);
     await checkViewportFitMissing(browser, url);
     await checkShiftEnter(browser, url);
+    await checkTextSize(browser, url);
     dexec(['rm', '-rf', SIDEBAR_DIR, ZIP_CAP_DIR]);
 
     if (failures > failuresBefore) {

@@ -78,6 +78,64 @@
             opacity: 0.5;
         }
 
+        /* Aa and its popover (terminal-text-size.js). The popover opens
+           under the button, right-aligned; setupTextSizeControl moves it
+           back on screen when the header has wrapped Aa to a row's left end. */
+        #text-size-wrap {
+            position: relative;
+            flex-shrink: 0;
+        }
+
+        #text-size-btn > span {
+            font-family: Georgia, 'Times New Roman', serif;
+        }
+
+        #text-size-popover {
+            position: absolute;
+            top: calc(100% + 6px);
+            right: 0;
+            z-index: 1000;
+            display: flex;
+            gap: 4px;
+            padding: 6px;
+            background: #2d2d2d;
+            border: 1px solid #3d3d3d;
+            border-radius: 6px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+        }
+
+        #text-size-popover[hidden] {
+            display: none;
+        }
+
+        .text-size-step {
+            min-width: 40px;
+            height: 34px;
+            padding: 0 8px;
+            border: none;
+            border-radius: 4px;
+            background: #007acc;
+            color: white;
+            font-size: 14px;
+            cursor: pointer;
+            touch-action: manipulation;
+        }
+
+        .text-size-step:hover:not(:disabled) {
+            background: #005a9e;
+        }
+
+        .text-size-step:disabled {
+            background: #555;
+            cursor: not-allowed;
+            opacity: 0.5;
+        }
+
+        #text-size-value {
+            background: #3d3d3d;
+            font-variant-numeric: tabular-nums;
+        }
+
         #voice-btn.recording {
             background: #d9534f;
             animation: pulse 1.5s infinite;
@@ -93,6 +151,13 @@
             color: #888;
             padding: 0 12px;
             transition: all 0.2s ease;
+        }
+
+        /* No room taken while there is nothing to say: its 24px of padding
+           are what let a 360px phone fit the Aa button beside the others
+           instead of wrapping it onto a third row. */
+        #status:empty {
+            padding: 0;
         }
 
         /* Muted, and dropped on narrow screens where the header has no room */
@@ -1263,6 +1328,20 @@
                 <span aria-hidden="true">&#128450;&#65039;</span>
                 <span class="files-question-badge" aria-hidden="true"></span>
             </button>
+            <!-- One button rather than three, so the header still fits a
+                 phone; its popover holds A- / size / A+ (terminal-text-size.js) -->
+            <div id="text-size-wrap">
+                <button id="text-size-btn" class="header-btn" type="button" title="Terminal text size"
+                        aria-label="Terminal text size" aria-haspopup="true" aria-expanded="false"
+                        aria-controls="text-size-popover">
+                    <span aria-hidden="true">Aa</span>
+                </button>
+                <div id="text-size-popover" role="group" aria-label="Terminal text size" hidden>
+                    <button id="text-size-smaller" class="text-size-step" type="button" title="Smaller" aria-label="Smaller text">A&minus;</button>
+                    <button id="text-size-value" class="text-size-step" type="button" title="Back to the default size">13</button>
+                    <button id="text-size-larger" class="text-size-step" type="button" title="Larger" aria-label="Larger text">A+</button>
+                </div>
+            </div>
             <!-- Announces an upload question waiting in the hidden Files
                  sidebar (files-sidebar-ui.js). Outside the sidebar, whose own
                  live region is hidden with it; the dot is visual only. -->
@@ -1401,6 +1480,7 @@
     <script src="files-sidebar-ui.js"></script>
     <script src="viewport-fit.js"></script>
     <script src="terminal-reconnect.js"></script>
+    <script src="terminal-text-size.js"></script>
     <script>
         let ttydPort = 7681;
 
@@ -1499,6 +1579,9 @@
                             indicator.style.background = '#4ec9b0';
                             indicator.title = 'Terminal ready';
                             keepTerminalFitted(iframe.contentWindow.term);
+                            // This browser's text size, on every new terminal
+                            // (a reconnect brings one). Never throws.
+                            textSize?.attach(iframe.contentWindow.term);
                             catchTerminalFiles(iframe.contentWindow);
                             registerTerminalHandlers(iframe.contentWindow.term);
                         }
@@ -1552,6 +1635,91 @@
         // key so it cannot collide with xterm.js internals or another add-on.
         const HANDLERS_REGISTERED = Symbol('wrapperTerminalHandlers');
         const FIT_WATCHED = Symbol('wrapperTerminalFitWatch');
+
+        // Aa: A- / size / A+ for the terminal's text size, in this browser only
+        // (terminal-text-size.js). The load handler attaches each new terminal.
+        const textSize = setupTextSizeControl();
+
+        function setupTextSizeControl() {
+            const wrap = document.getElementById('text-size-wrap');
+            const button = document.getElementById('text-size-btn');
+            const popover = document.getElementById('text-size-popover');
+            const smaller = document.getElementById('text-size-smaller');
+            const value = document.getElementById('text-size-value');
+            const larger = document.getElementById('text-size-larger');
+            const api = window.TerminalTextSize;
+            if (!api) {
+                console.error('[wrapper] terminal-text-size.js did not load');
+                wrap.hidden = true;
+                return null;
+            }
+            let storage = null;
+            try { storage = window.localStorage; } catch (e) { /* blocked */ }
+            const control = api.createTextSize({
+                storage,
+                onChange(size) {
+                    value.textContent = String(size);
+                    value.setAttribute('aria-label', `Text size ${size}, tap for the default`);
+                    button.title = `Terminal text size (${size} px)`;
+                    smaller.disabled = size <= api.MIN_SIZE;
+                    larger.disabled = size >= api.MAX_SIZE;
+                }
+            });
+
+            let idle = null;
+            // With a mouse, the terminal gets the focus back on close. Not on a
+            // touch screen: focusing it there can bring up the keyboard
+            // (Android does outside a tap), which nobody asked for.
+            const refocusOnClose = window.matchMedia?.('(pointer: fine)').matches;
+            function close(refocus) {
+                clearTimeout(idle);
+                idle = null;
+                if (popover.hidden) return;
+                popover.hidden = true;
+                button.setAttribute('aria-expanded', 'false');
+                if (refocus && refocusOnClose) {
+                    try { document.getElementById('terminal-frame').contentWindow?.term?.focus(); } catch (e) { /* gone */ }
+                }
+            }
+            function open() {
+                popover.hidden = false;
+                button.setAttribute('aria-expanded', 'true');
+                // Right-aligned under Aa, unless the header wrapped Aa to the
+                // left end of a row (a phone): then it would start off screen.
+                popover.style.right = '';
+                const margin = 4;
+                const rect = popover.getBoundingClientRect();
+                if (rect.left < margin) {
+                    popover.style.right = `${rect.left - margin}px`;
+                }
+            }
+            // A second after the last change the popover closes by itself, so
+            // a row of taps needs no closing tap after it.
+            function change(fn) {
+                fn();
+                clearTimeout(idle);
+                idle = setTimeout(() => close(true), 1000);
+            }
+
+            button.addEventListener('click', () => {
+                if (popover.hidden) open();
+                else close(true);
+            });
+            smaller.addEventListener('click', () => change(() => control.step(-1)));
+            larger.addEventListener('click', () => change(() => control.step(1)));
+            value.addEventListener('click', () => change(() => control.reset()));
+            // Closes on a tap elsewhere in the page, on Escape, and when the
+            // terminal takes the focus: taps in the frame never reach this
+            // document, but this window loses the focus to it.
+            document.addEventListener('pointerdown', (e) => {
+                if (!wrap.contains(e.target)) close(false);
+            });
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape' && !popover.hidden) close(true);
+            });
+            window.addEventListener('blur', () => close(false));
+            return control;
+        }
 
         // Refit the terminal whenever its cell size changes. ttyd (1.7.7, and
         // still on its main branch) fits once on open, under xterm's DOM
