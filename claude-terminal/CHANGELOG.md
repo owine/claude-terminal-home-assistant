@@ -1,5 +1,34 @@
 # Changelog
 
+## [3.6.3](https://github.com/owine/claude-terminal-home-assistant/compare/v3.6.2...v3.6.3) (2026-12-12)
+
+**1 bug fix · 2 dependency updates**
+
+### 🐛 Bug Fixes
+
+- close a tmux window when its shell exits ([#648](https://github.com/owine/claude-terminal-home-assistant/issues/648))
+
+### 📦 Dependencies
+
+- update nodejs apk package to v24.24.0-r0 ([#658](https://github.com/owine/claude-terminal-home-assistant/issues/658))
+- update python3 apk package to v3.14.11-r0 ([#652](https://github.com/owine/claude-terminal-home-assistant/issues/652))
+
+<!-- bundled-versions -->
+### Bundled versions
+
+| Component | Version |
+|---|---|
+| Claude Code | 2.1.332 ¹ |
+| ha-mcp | 9.4.0 |
+| ttyd | 1.7.7 |
+| tmux | 3.7c |
+| Node.js | 24.24.0 |
+| GitHub CLI | 2.106.1 |
+| Home Assistant CLI | 6.1.1 |
+| uv | 0.13.13 |
+
+¹ Claude Code updates itself on a running install; this is the version the image starts with.
+
 ## [3.6.2](https://github.com/owine/claude-terminal-home-assistant/compare/v3.6.1...v3.6.2) (2026-12-06)
 
 **4 bug fixes**
