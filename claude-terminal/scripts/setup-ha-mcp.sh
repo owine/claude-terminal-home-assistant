@@ -17,11 +17,11 @@ HA_MCP_BIN="/opt/ha-mcp/.venv/bin/ha-mcp-web"
 
 # Loopback only, next to ttyd's 7681. See run_ha_mcp for why it must never
 # listen on 0.0.0.0.
-HA_MCP_PORT=7682
-HA_MCP_URL="http://127.0.0.1:${HA_MCP_PORT}/mcp"
 # Any URL this app has registered before must stay recognised in
 # HA_MCP_OWN_ENTRY, or a changed port/path would turn the old entry "foreign"
 # and keep the bundled server off.
+HA_MCP_PORT=7682
+HA_MCP_URL="http://127.0.0.1:${HA_MCP_PORT}/mcp"
 
 # ha-mcp's settings and caches. ha-mcp detects an app container by its
 # SUPERVISOR_TOKEN and then writes them to the ROOT of /data, among this

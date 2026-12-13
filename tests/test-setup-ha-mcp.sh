@@ -147,6 +147,10 @@ register "$(user_entry "$THEIRS_UVX")"
 assert_eq "a user's own uvx ha-mcp in the user scope is theirs, not the first versions'" "" "$(calls)"
 assert_eq "and no server is started" "" "$(cat "$stubs/supervise.calls" 2>/dev/null)"
 
+reset_config
+register "$(user_entry "$OURS_UVX")"
+assert_eq "even with this app's Supervisor URL, a uvx entry in the user scope is not the first versions'" "" "$(calls)"
+
 # Disabled, no server runs, so an entry of its own left behind would show as
 # failed in every session: it is removed. Nothing else is.
 reset_config
