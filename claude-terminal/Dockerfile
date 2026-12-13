@@ -113,7 +113,7 @@ RUN set -eux; \
 # ha-mcp must build on Alpine's python3 (pinned above). Its uv sync step forbids
 # uv-managed Pythons, so it fails if python3 stops satisfying requires-python.
 # renovate: datasource=github-releases depName=astral-sh/uv
-ARG UV_VERSION=0.13.13
+ARG UV_VERSION=0.13.14
 # Pipes without pipefail: a failed stage leaves EXPECTED_SHA empty, which the
 # [ -z ] guard rejects; an empty ACTUAL_SHA then fails the != comparison.
 # hadolint ignore=DL4006
