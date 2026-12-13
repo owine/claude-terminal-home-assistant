@@ -92,10 +92,26 @@ assert_eq "the server is started under supervise" "ha-mcp run_ha_mcp" \
 assert_eq "and awaited on its health route before the terminal starts" \
     "http://127.0.0.1:7682/healthz 60" "$(cat "$stubs/wait.calls" 2>/dev/null)"
 
-# `claude mcp add` will not replace an entry, so its own is removed first.
+# An entry that is already current is left alone: a routine boot spends no
+# claude call on it, and the log does not call it an earlier one.
 reset_config
 register "$(user_entry "$OURS_URL")"
-assert_eq "its own earlier entry is replaced" \
+assert_eq "its current entry is kept as it is, with no claude call" "" "$(calls)"
+assert_contains "and the log says it is registered" "$(logs)" "ha-mcp is registered with Claude as 'home-assistant'"
+assert_not_contains "not that it is removing an earlier one" "$(logs)" "earlier"
+assert_eq "the server is still started" "ha-mcp run_ha_mcp" \
+    "$(cat "$stubs/supervise.calls" 2>/dev/null)"
+
+reset_config
+register "{\"mcpServers\":{\"home-assistant\":$OURS_URL},\"projects\":{\"$legacy_dir\":{\"mcpServers\":{\"home-assistant\":$OURS_STDIO}}}}"
+assert_eq "beside a current entry, its old local-scope entry still goes" \
+    "$(printf 'mcp remove --scope local @%s' "$legacy_dir")" "$(calls)"
+
+# `claude mcp add` will not replace an entry, so a stale one of its own is
+# removed first.
+reset_config
+register "$(user_entry "$OURS_STDIO")"
+assert_eq "its own stale user-scope entry is replaced" \
     "$(printf 'mcp remove --scope user @/\nmcp add --scope user @/')" "$(calls)"
 
 reset_config
