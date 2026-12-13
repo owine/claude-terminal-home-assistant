@@ -38,6 +38,13 @@ configuration:
     description: >-
       Connect Claude to Home Assistant through the bundled ha-mcp server, so
       it can read states and call services.
+  enable_ha_core_mcp:
+    name: Home Assistant's own MCP server
+    description: >-
+      Also connect Claude to Home Assistant's built-in MCP server, and through
+      it to MCP servers other apps announced and you added under Devices &
+      services. Turn the server on under Settings > System > AI first.
+      Separate from the bundled ha-mcp above.
   working_directory:
     name: Working directory
     description: >-

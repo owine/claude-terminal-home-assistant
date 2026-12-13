@@ -74,6 +74,12 @@ options:
   storage_access: none
   database_access: none
   enable_ha_mcp: true
+  # enable_ha_core_mcp: Also connect Claude to Home Assistant's own MCP
+  #   server (turn it on under Settings > System > AI), and through it to the
+  #   MCP servers other apps announced and you added under Devices &
+  #   services. Off by default. Separate from enable_ha_mcp, the bundled
+  #   ha-mcp. See DOCS.md, "Home Assistant's Own MCP Server".
+  enable_ha_core_mcp: false
   # working_directory: Directory the terminal session starts in.
   #   Empty (default) means /config, which is where the container already
   #   started. A path that does not exist warns in the log and falls back to
@@ -144,6 +150,7 @@ schema:
   storage_access: list(none|read_only|full)?
   database_access: list(none|read_only|full)?
   enable_ha_mcp: bool?
+  enable_ha_core_mcp: bool?
   working_directory: str?
   claude_code_oauth_token: password?
   login_notification: bool?

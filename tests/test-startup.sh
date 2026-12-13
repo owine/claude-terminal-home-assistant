@@ -32,7 +32,7 @@ record() { printf '%s\n' "$1" >> "$order_file"; printf '%s %s\n' "$1" "$PWD" >> 
 # the Supervisor and the network - run_init_commands would run whatever an
 # /data/options.json on the test machine lists.
 steps="init_environment export_oauth_token export_login_notification write_managed_settings export_upload_max_mb prune_uploaded_images
-prune_upload_inbox run_health_check setup_session_picker setup_persistent_packages init_docker migrate_legacy_packages setup_ha_mcp
+prune_upload_inbox run_health_check setup_session_picker setup_persistent_packages init_docker migrate_legacy_packages setup_ha_mcp setup_ha_core_mcp
 run_init_commands start_wrapper_service start_web_terminal"
 for step in $steps; do
     eval "$step() { record $step; }"
@@ -66,9 +66,11 @@ done
 
 wrapper=$(position start_wrapper_service)
 assert_status "main starts the wrapper itself" 0 test -n "$wrapper"
-for slow in setup_persistent_packages init_docker setup_ha_mcp; do
+for slow in setup_persistent_packages init_docker setup_ha_mcp setup_ha_core_mcp; do
     assert_status "the wrapper is serving before $slow" 0 test "${wrapper:-999}" -lt "$(position "$slow")"
 done
+assert_status "Home Assistant's MCP server is registered right after ha-mcp" 0 \
+    test "$(position setup_ha_core_mcp)" -eq "$(( $(position setup_ha_mcp) + 1 ))"
 assert_eq "the terminal still starts last" "start_web_terminal" "$(tail -1 "$order_file")"
 # /config is writable by other apps and Samba users, and boot runs as root:
 # python3 -m venv imported a planted venv.py from it, and pip read a package
