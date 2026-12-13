@@ -194,15 +194,18 @@ def ours_legacy: ours or (type == "object" and .command == "uvx"
     and (.args | arrays | any(.[]; . == "ha-mcp@latest"))
     and (.env | objects | .HOMEASSISTANT_URL) == "http://supervisor/core");'
 
-# ha_mcp_entry <ours|ours_legacy|foreign> <jq path> - whether ~/.claude.json
-# holds, at <path>, an entry of that kind. <path> may use $dir, the legacy
-# /config directory. An absent or unreadable file holds none.
+# ha_mcp_entry <ours|ours_legacy|foreign|current> <jq path> - whether
+# ~/.claude.json holds, at <path>, an entry of that kind. `current` is exactly
+# what `claude mcp add --transport http` writes for $url today. <path> may use
+# $dir, the legacy /config directory. An absent or unreadable file holds none.
 ha_mcp_entry() {
     local filter
+    # shellcheck disable=SC2016  # $url is jq's
     case "$1" in
         ours) filter='ours' ;;
         ours_legacy) filter='ours_legacy' ;;
         foreign) filter='. != null and (ours | not)' ;;
+        current) filter='. == {type: "http", url: $url}' ;;
         *) return 2 ;;
     esac
     jq -e --arg dir "${HA_MCP_LEGACY_DIR:-/config}" --arg url "$HA_MCP_URL" \
@@ -229,15 +232,21 @@ ha_mcp_entry() {
 # forever with no terminal ever coming up. These are local config file edits;
 # 30s is ample.
 unregister_ha_mcp() {
+    unregister_ha_mcp_local
+    if ha_mcp_entry ours '.mcpServers["home-assistant"]'; then
+        bashio::log.info "Removing ha-mcp's user-scope registration"
+        timeout 30 claude mcp remove --scope user home-assistant >/dev/null 2>&1 || true
+    fi
+}
+
+# unregister_ha_mcp_local - remove only this app's old registration in
+# /config's local scope (see unregister_ha_mcp).
+unregister_ha_mcp_local() {
     local legacy_dir="${HA_MCP_LEGACY_DIR:-/config}"
     # shellcheck disable=SC2016  # $dir is jq's
     if ha_mcp_entry ours_legacy '.projects[$dir].mcpServers["home-assistant"]'; then
         bashio::log.info "Removing ha-mcp's old registration in ${legacy_dir}'s local scope"
         (cd "$legacy_dir" && timeout 30 claude mcp remove --scope local home-assistant) >/dev/null 2>&1 || true
-    fi
-    if ha_mcp_entry ours '.mcpServers["home-assistant"]'; then
-        bashio::log.info "Removing ha-mcp's earlier user-scope registration"
-        timeout 30 claude mcp remove --scope user home-assistant >/dev/null 2>&1 || true
     fi
 }
 
@@ -284,6 +293,14 @@ configure_ha_mcp_server() {
     fi
 
     start_ha_mcp_server
+
+    # An entry that is already current stays as it is, so a routine boot
+    # spends no claude call on it. Only an old local-scope entry still goes.
+    if ha_mcp_entry current '.mcpServers["home-assistant"]'; then
+        unregister_ha_mcp_local
+        bashio::log.info "ha-mcp is registered with Claude as 'home-assistant'"
+        return 0
+    fi
 
     bashio::log.info "Configuring Claude Code MCP server for Home Assistant..."
 
