@@ -1,5 +1,5 @@
 #!/command/with-contenv bashio
-# Register Home Assistant's own MCP server with Claude Code
+# Register Home Assistant Core's MCP server with Claude Code
 # (enable_ha_core_mcp, off by default).
 #
 # Core's mcp_server integration serves, at /api/mcp, every AI tool set its
@@ -87,15 +87,15 @@ probe_ha_core_mcp() {
             --data "$request" "$HA_CORE_MCP_URL") || true
     case "$status" in
         2[0-9][0-9])
-            bashio::log.info "Home Assistant's MCP server answers" ;;
+            bashio::log.info "Home Assistant Core's MCP server answers" ;;
         404)
-            bashio::log.warning "Home Assistant's MCP server is not enabled: turn it on under Settings > System > AI, then run /mcp in Claude to reconnect '${HA_CORE_MCP_NAME}'" ;;
+            bashio::log.warning "Home Assistant Core's MCP server is not enabled: turn it on under Settings > System > AI, then run /mcp in Claude to reconnect '${HA_CORE_MCP_NAME}'" ;;
         401|403)
             bashio::log.warning "Home Assistant refused this app's token for its MCP server (HTTP ${status})" ;;
         000|502|503|504|"")
             bashio::log.info "Home Assistant is not reachable yet; Claude connects '${HA_CORE_MCP_NAME}' once it is (/mcp reconnects)" ;;
         *)
-            bashio::log.warning "Home Assistant's MCP server answered HTTP ${status}" ;;
+            bashio::log.warning "Home Assistant Core's MCP server answered HTTP ${status}" ;;
     esac
     return 0
 }
@@ -105,19 +105,19 @@ configure_ha_core_mcp() {
     enabled=$(bashio::config 'enable_ha_core_mcp' 'false')
 
     if [ "$enabled" != "true" ]; then
-        bashio::log.info "Home Assistant's own MCP server is not connected (enable_ha_core_mcp is off)"
+        bashio::log.info "Home Assistant Core's MCP server is not connected (enable_ha_core_mcp is off)"
         unregister_ha_core_mcp
         return 0
     fi
 
     if [ -z "${SUPERVISOR_TOKEN:-}" ]; then
-        bashio::log.warning "SUPERVISOR_TOKEN not available - Home Assistant's MCP server not registered"
+        bashio::log.warning "SUPERVISOR_TOKEN not available - Home Assistant Core's MCP server not registered"
         unregister_ha_core_mcp
         return 0
     fi
 
     if ha_core_mcp_entry foreign; then
-        bashio::log.warning "Claude already has an MCP server named '${HA_CORE_MCP_NAME}' that this app did not register: keeping it, and not registering Home Assistant's"
+        bashio::log.warning "Claude already has an MCP server named '${HA_CORE_MCP_NAME}' that this app did not register: keeping it, and not registering Home Assistant Core's"
         bashio::log.warning "To let the app register it, run 'claude mcp remove --scope user ${HA_CORE_MCP_NAME}' and restart the app"
         return 0
     fi
@@ -125,15 +125,15 @@ configure_ha_core_mcp() {
     json=$(jq -cn --arg url "$HA_CORE_MCP_URL" --arg helper "$HA_CORE_MCP_HEADERS_HELPER" \
         '{type: "http", url: $url, headersHelper: $helper}')
     if ha_core_mcp_entry current; then
-        bashio::log.info "Home Assistant's MCP server is registered with Claude as '${HA_CORE_MCP_NAME}'"
+        bashio::log.info "Home Assistant Core's MCP server is registered with Claude as '${HA_CORE_MCP_NAME}'"
     else
-        bashio::log.info "Registering Home Assistant's own MCP server with Claude as '${HA_CORE_MCP_NAME}'..."
+        bashio::log.info "Registering Home Assistant Core's MCP server with Claude as '${HA_CORE_MCP_NAME}'..."
         # claude mcp add-json will not replace an entry, so ours is removed first.
         unregister_ha_core_mcp
         if out=$(timeout 30 claude mcp add-json --scope user "$HA_CORE_MCP_NAME" "$json" 2>&1); then
-            bashio::log.info "Home Assistant's MCP server registered"
+            bashio::log.info "Home Assistant Core's MCP server registered"
         else
-            bashio::log.warning "Failed to register Home Assistant's MCP server - continuing without it: ${out//\\/\\\\}"
+            bashio::log.warning "Failed to register Home Assistant Core's MCP server - continuing without it: ${out//\\/\\\\}"
             bashio::log.warning "You can manually run: claude mcp add-json --scope user ${HA_CORE_MCP_NAME} '${json}'"
         fi
     fi

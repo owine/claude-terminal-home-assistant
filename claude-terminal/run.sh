@@ -1351,7 +1351,7 @@ setup_ha_mcp() {
     fi
 }
 
-# Register Home Assistant's own MCP server (opt-in, enable_ha_core_mcp). Its
+# Register Home Assistant Core's MCP server (opt-in, enable_ha_core_mcp). Its
 # script unregisters when the option is off, so it is sourced either way.
 setup_ha_core_mcp() {
     if [ -f "/opt/scripts/setup-ha-core-mcp.sh" ]; then
@@ -1400,8 +1400,8 @@ main() {
     setup_ha_core_mcp
     run_init_commands
 
-    # Last: ha-mcp and Home Assistant's MCP server must be registered, and
-    # persistent packages on PATH, before the first Claude session launches
+    # Last: ha-mcp and Home Assistant Core's MCP server must be registered,
+    # and persistent packages on PATH, before the first Claude session launches
     # inside tmux.
     start_web_terminal
 }
