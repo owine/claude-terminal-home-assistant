@@ -133,7 +133,7 @@ configure_ha_core_mcp() {
         if out=$(timeout 30 claude mcp add-json --scope user "$HA_CORE_MCP_NAME" "$json" 2>&1); then
             bashio::log.info "Home Assistant's MCP server registered"
         else
-            bashio::log.warning "Failed to register Home Assistant's MCP server - continuing without it: ${out}"
+            bashio::log.warning "Failed to register Home Assistant's MCP server - continuing without it: ${out//\\/\\\\}"
             bashio::log.warning "You can manually run: claude mcp add-json --scope user ${HA_CORE_MCP_NAME} '${json}'"
         fi
     fi

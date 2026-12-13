@@ -160,15 +160,17 @@ assert_eq "and nothing is probed" "no" "$(probed)"
 # The off path under production shell options, with an odd ~/.claude.json: a
 # failing jq lookup must not end configure_ha_core_mcp under errexit.
 rm -f "$stubs/claude.calls"
+odd_home=$(new_tmpdir)
+printf 'not json\n' > "$odd_home/.claude.json"
 # shellcheck disable=SC2016  # expanded by the inner shell
 out=$(run_under_bashio '
     bashio::config() { printf "%s\n" "${2:-}"; }
     . "$REPO_ROOT/claude-terminal/scripts/setup-ha-core-mcp.sh"
-    HOME=$(mktemp -d); printf "not json\n" > "$HOME/.claude.json"
+    HOME=$2
     PATH="$1:$PATH"
     configure_ha_core_mcp
     echo "configure returned"
-' "$stubs" 2>&1)
+' "$stubs" "$odd_home" 2>&1)
 assert_contains "under bashio's errexit, an unparsable file does not end the boot" "$out" "configure returned"
 assert_eq "and runs no claude" "no" "$([ -e "$stubs/claude.calls" ] && echo yes || echo no)"
 
