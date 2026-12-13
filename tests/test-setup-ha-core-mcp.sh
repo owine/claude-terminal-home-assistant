@@ -25,6 +25,7 @@ cat > "$stubs/claude" <<EOT
 for arg in "\$@"; do printf '%s\n' "\$arg"; done >> "$stubs/claude.log"
 echo --- >> "$stubs/claude.log"
 printf '%s %s %s %s %s\n' "\$1" "\$2" "\$3" "\$4" "\$5" >> "$stubs/claude.calls"
+[ "\${CLAUDE_STATUS:-0}" = 0 ] || echo "MCP server ha-core already exists" >&2
 exit "\${CLAUDE_STATUS:-0}"
 EOT
 cat > "$stubs/curl" <<EOT
@@ -56,6 +57,8 @@ logs() { cat "$stubs/stderr" 2>/dev/null; }
 probed() { [ -e "$stubs/curl.args" ] && echo yes || echo no; }
 
 ENTRY='{"mcpServers":{"ha-core":{"type":"http","url":"http://supervisor/core/api/mcp","headersHelper":"/opt/scripts/ha-core-mcp-headers.sh"}}}'
+THEIRS='{"mcpServers":{"ha-core":{"type":"http","url":"http://homeassistant.local:8123/api/mcp","headers":{"Authorization":"Bearer their-llat"}}}}'
+STALE='{"mcpServers":{"ha-core":{"type":"http","url":"http://supervisor/core/api/mcp/assist","headersHelper":"/opt/scripts/ha-core-mcp-headers.sh"}}}'
 
 # ---------------------------------------------------------------------------
 # ha-core-mcp-headers.sh
@@ -93,10 +96,19 @@ register "$ENTRY"
 assert_eq "off, an earlier registration is removed" "mcp remove --scope user ha-core" "$(calls)"
 
 reset_config
+register "$THEIRS"
+assert_eq "off, a user's own ha-core entry is kept" "" "$(calls)"
+
+reset_config
+register "not json"; rc=$?
+assert_eq "off, an unparsable ~/.claude.json runs no claude" "" "$(calls)"
+assert_eq "and does not fail the boot" "0" "$rc"
+
+reset_config
 set_config enable_ha_core_mcp "true"
 register
-assert_eq "on, it is (re)placed in the user scope" \
-    "$(printf 'mcp remove --scope user ha-core\nmcp add-json --scope user ha-core')" "$(calls)"
+assert_eq "on, with none registered, it is added in the user scope" \
+    "mcp add-json --scope user ha-core" "$(calls)"
 assert_eq "as an HTTP server at Core's MCP endpoint, its headers from the helper, and nothing else" \
     '{"headersHelper":"/opt/scripts/ha-core-mcp-headers.sh","type":"http","url":"http://supervisor/core/api/mcp"}' \
     "$(grep '^{' "$stubs/claude.log" | jq -cS .)"
@@ -109,17 +121,56 @@ CLAUDE_STATUS=1 register; rc=$?
 assert_eq "a failed registration does not fail the boot" "0" "$rc"
 assert_contains "it warns with the command to run by hand" "$(logs)" \
     "claude mcp add-json --scope user ha-core"
+assert_contains "and says claude's own reason" "$(logs)" "already exists"
+assert_not_contains "and the token is not in the log" "$(logs)" "live-token"
+
+reset_config
+set_config enable_ha_core_mcp "true"
+register "$ENTRY"
+assert_eq "an unchanged registration costs no claude launch" "" "$(calls)"
+assert_eq "is still probed" "yes" "$(probed)"
+assert_contains "and the log says it is registered" "$(logs)" "is registered"
+
+reset_config
+set_config enable_ha_core_mcp "true"
+register "$STALE"
+assert_eq "a stale registration of ours is replaced" \
+    "$(printf 'mcp remove --scope user ha-core\nmcp add-json --scope user ha-core')" "$(calls)"
+
+reset_config
+set_config enable_ha_core_mcp "true"
+register "$THEIRS"
+assert_eq "on, a user's own ha-core entry is neither removed nor replaced" "" "$(calls)"
+assert_eq "and nothing is probed" "no" "$(probed)"
+assert_contains "and the log says whose it is" "$(logs)" "did not register"
 
 reset_config
 set_config enable_ha_core_mcp "true"
 TOKEN="" register "$ENTRY"
 assert_eq "without a Supervisor token, an earlier registration is removed and none added" \
     "mcp remove --scope user ha-core" "$(calls)"
+assert_eq "and nothing is probed" "no" "$(probed)"
 
 reset_config
 set_config enable_ha_core_mcp "true"
 TOKEN="" register
 assert_eq "and with none, no claude runs" "" "$(calls)"
+assert_eq "and nothing is probed" "no" "$(probed)"
+
+# The off path under production shell options, with an odd ~/.claude.json: a
+# failing jq lookup must not end configure_ha_core_mcp under errexit.
+rm -f "$stubs/claude.calls"
+# shellcheck disable=SC2016  # expanded by the inner shell
+out=$(run_under_bashio '
+    bashio::config() { printf "%s\n" "${2:-}"; }
+    . "$REPO_ROOT/claude-terminal/scripts/setup-ha-core-mcp.sh"
+    HOME=$(mktemp -d); printf "not json\n" > "$HOME/.claude.json"
+    PATH="$1:$PATH"
+    configure_ha_core_mcp
+    echo "configure returned"
+' "$stubs" 2>&1)
+assert_contains "under bashio's errexit, an unparsable file does not end the boot" "$out" "configure returned"
+assert_eq "and runs no claude" "no" "$([ -e "$stubs/claude.calls" ] && echo yes || echo no)"
 
 # ---------------------------------------------------------------------------
 # probe_ha_core_mcp

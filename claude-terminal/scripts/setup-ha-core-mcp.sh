@@ -36,17 +36,33 @@ HA_CORE_MCP_NAME="ha-core"
 HA_CORE_MCP_URL="${HA_CORE_MCP_URL:-http://supervisor/core/api/mcp}"
 HA_CORE_MCP_HEADERS_HELPER="/opt/scripts/ha-core-mcp-headers.sh"
 
-# unregister_ha_core_mcp [--if-present] - remove the registration. With
-# --if-present, jq looks first and an install without one spends no claude
-# launch (the option is off on nearly every install, and this runs every
-# boot). The register path calls it bare: `claude mcp add*` will not replace
-# an entry. Bounded by timeout like every claude call on the boot path (see
-# unregister_ha_mcp in setup-ha-mcp.sh).
+# ha_core_mcp_entry <ours|foreign|current> - what ~/.claude.json holds under
+# ha-core. `ours`: an entry this app wrote, known by its headersHelper path,
+# which nothing else would name. `foreign`: anything else there - a user's own
+# server under the same name, which this file never removes or replaces (as
+# setup-ha-mcp.sh does for home-assistant). `current`: ours exactly as it
+# would be registered now, so a boot has nothing to change. An absent or
+# unparsable file holds none of them.
+ha_core_mcp_entry() {
+    local filter
+    # shellcheck disable=SC2016  # jq's variables
+    case "$1" in
+        ours) filter='type == "object" and .headersHelper == $helper' ;;
+        foreign) filter='. != null and (type != "object" or .headersHelper != $helper)' ;;
+        current) filter='. == {type: "http", url: $url, headersHelper: $helper}' ;;
+        *) return 2 ;;
+    esac
+    jq -e --arg name "$HA_CORE_MCP_NAME" --arg url "$HA_CORE_MCP_URL" \
+        --arg helper "$HA_CORE_MCP_HEADERS_HELPER" \
+        ".mcpServers[\$name] | ${filter}" "$HOME/.claude.json" >/dev/null 2>&1
+}
+
+# unregister_ha_core_mcp - remove this app's registration, and nothing else.
+# jq looks first, so a boot with none spends no claude launch (the option is
+# off on nearly every install, and this runs every boot). Bounded by timeout
+# like every claude call on the boot path (see unregister_ha_mcp).
 unregister_ha_core_mcp() {
-    if [ "${1:-}" = "--if-present" ] && ! jq -e --arg name "$HA_CORE_MCP_NAME" \
-        '.mcpServers[$name]' "$HOME/.claude.json" >/dev/null 2>&1; then
-        return 0
-    fi
+    ha_core_mcp_entry ours || return 0
     timeout 30 claude mcp remove --scope user "$HA_CORE_MCP_NAME" >/dev/null 2>&1 || true
 }
 
@@ -64,14 +80,14 @@ probe_ha_core_mcp() {
     local status
     local request='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"claude-terminal-probe","version":"1.0"}}}'
     status=$(printf 'Authorization: Bearer %s\n' "${SUPERVISOR_TOKEN:-}" \
-        | curl -s -o /dev/null -w '%{http_code}' --max-time 5 -X POST \
+        | curl -s -o /dev/null -w '%{http_code}' --max-time 5 \
             -H @- \
             -H 'Content-Type: application/json' \
             -H 'Accept: application/json, text/event-stream' \
             --data "$request" "$HA_CORE_MCP_URL") || true
     case "$status" in
         2[0-9][0-9])
-            bashio::log.info "Home Assistant's MCP server answers; Claude has it as '${HA_CORE_MCP_NAME}'" ;;
+            bashio::log.info "Home Assistant's MCP server answers" ;;
         404)
             bashio::log.warning "Home Assistant's MCP server is not enabled: turn it on under Settings > System > AI, then run /mcp in Claude to reconnect '${HA_CORE_MCP_NAME}'" ;;
         401|403)
@@ -85,31 +101,41 @@ probe_ha_core_mcp() {
 }
 
 configure_ha_core_mcp() {
-    local enabled json
+    local enabled json out
     enabled=$(bashio::config 'enable_ha_core_mcp' 'false')
 
     if [ "$enabled" != "true" ]; then
         bashio::log.info "Home Assistant's own MCP server is not connected (enable_ha_core_mcp is off)"
-        unregister_ha_core_mcp --if-present
+        unregister_ha_core_mcp
         return 0
     fi
 
     if [ -z "${SUPERVISOR_TOKEN:-}" ]; then
         bashio::log.warning "SUPERVISOR_TOKEN not available - Home Assistant's MCP server not registered"
-        unregister_ha_core_mcp --if-present
+        unregister_ha_core_mcp
         return 0
     fi
 
-    bashio::log.info "Registering Home Assistant's own MCP server with Claude as '${HA_CORE_MCP_NAME}'..."
-    unregister_ha_core_mcp
+    if ha_core_mcp_entry foreign; then
+        bashio::log.warning "Claude already has an MCP server named '${HA_CORE_MCP_NAME}' that this app did not register: keeping it, and not registering Home Assistant's"
+        bashio::log.warning "To let the app register it, run 'claude mcp remove --scope user ${HA_CORE_MCP_NAME}' and restart the app"
+        return 0
+    fi
 
     json=$(jq -cn --arg url "$HA_CORE_MCP_URL" --arg helper "$HA_CORE_MCP_HEADERS_HELPER" \
         '{type: "http", url: $url, headersHelper: $helper}')
-    if timeout 30 claude mcp add-json --scope user "$HA_CORE_MCP_NAME" "$json" >/dev/null 2>&1; then
-        bashio::log.info "Home Assistant's MCP server registered"
+    if ha_core_mcp_entry current; then
+        bashio::log.info "Home Assistant's MCP server is registered with Claude as '${HA_CORE_MCP_NAME}'"
     else
-        bashio::log.warning "Failed to register Home Assistant's MCP server - continuing without it"
-        bashio::log.warning "You can manually run: claude mcp add-json --scope user ${HA_CORE_MCP_NAME} '${json}'"
+        bashio::log.info "Registering Home Assistant's own MCP server with Claude as '${HA_CORE_MCP_NAME}'..."
+        # claude mcp add-json will not replace an entry, so ours is removed first.
+        unregister_ha_core_mcp
+        if out=$(timeout 30 claude mcp add-json --scope user "$HA_CORE_MCP_NAME" "$json" 2>&1); then
+            bashio::log.info "Home Assistant's MCP server registered"
+        else
+            bashio::log.warning "Failed to register Home Assistant's MCP server - continuing without it: ${out}"
+            bashio::log.warning "You can manually run: claude mcp add-json --scope user ${HA_CORE_MCP_NAME} '${json}'"
+        fi
     fi
 
     probe_ha_core_mcp &
