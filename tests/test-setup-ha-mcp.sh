@@ -65,7 +65,8 @@ printf '\n%s\n' "configure_ha_mcp_server"
 # registered as ha-mcp's app docs say - under the same name.
 OURS_URL='{"type":"http","url":"http://127.0.0.1:7682/mcp"}'
 OURS_STDIO='{"type":"stdio","command":"/opt/ha-mcp/.venv/bin/ha-mcp","args":[],"env":{"HOMEASSISTANT_URL":"http://supervisor/core","HOMEASSISTANT_TOKEN":"live-token"}}'
-OURS_UVX='{"type":"stdio","command":"uvx","args":["ha-mcp@latest"],"env":{}}'
+OURS_UVX='{"type":"stdio","command":"uvx","args":["ha-mcp@latest"],"env":{"HOMEASSISTANT_URL":"http://supervisor/core","HOMEASSISTANT_TOKEN":"live-token"}}'
+THEIRS_UVX='{"type":"stdio","command":"uvx","args":["ha-mcp@latest"],"env":{"HOMEASSISTANT_URL":"http://homeassistant.local:8123","HOMEASSISTANT_TOKEN":"their-token"}}'
 THEIRS='{"type":"http","url":"http://b37de126-ha-mcp:9583/private_zctpwlX7ZkIAr7oqdfLPxw"}'
 user_entry() { printf '{"mcpServers":{"home-assistant":%s}}' "$1"; }
 local_entry() { printf '{"projects":{"%s":{"mcpServers":{"home-assistant":%s}}}}' "$legacy_dir" "$1"; }
@@ -98,9 +99,9 @@ assert_eq "its own earlier entry is replaced" \
     "$(printf 'mcp remove --scope user @/\nmcp add --scope user @/')" "$(calls)"
 
 reset_config
-register "$(user_entry "$OURS_UVX")"
-assert_eq "so is the first versions' uvx entry" \
-    "$(printf 'mcp remove --scope user @/\nmcp add --scope user @/')" "$(calls)"
+register "$(local_entry "$OURS_UVX")"
+assert_eq "so is the first versions' uvx entry in /config" \
+    "$(printf 'mcp remove --scope local @%s\nmcp add --scope user @/' "$legacy_dir")" "$(calls)"
 
 reset_config
 WAIT_STATUS=1 register
@@ -120,7 +121,7 @@ assert_not_contains "another project's entry is not treated as the old one" "$(c
 
 reset_config
 register "not json"
-assert_eq "an unreadable ~/.claude.json does not stop the registration" \
+assert_eq "an unparsable ~/.claude.json does not stop the registration" \
     "mcp add --scope user @/" "$(calls)"
 
 # A user's own ha-mcp, registered under the same name, is never removed.
@@ -140,6 +141,11 @@ reset_config
 register "{\"mcpServers\":{\"home-assistant\":$THEIRS},\"projects\":{\"$legacy_dir\":{\"mcpServers\":{\"home-assistant\":$OURS_STDIO}}}}"
 assert_eq "beside a user's own entry, its own old local one still goes" \
     "mcp remove --scope local @$legacy_dir" "$(calls)"
+
+reset_config
+register "$(user_entry "$THEIRS_UVX")"
+assert_eq "a user's own uvx ha-mcp in the user scope is theirs, not the first versions'" "" "$(calls)"
+assert_eq "and no server is started" "" "$(cat "$stubs/supervise.calls" 2>/dev/null)"
 
 # Disabled, no server runs, so an entry of its own left behind would show as
 # failed in every session: it is removed. Nothing else is.
@@ -171,6 +177,11 @@ register "$(user_entry "$THEIRS")"
 assert_eq "and so does one in the user scope" "" "$(calls)"
 
 reset_config
+set_config enable_ha_mcp "false"
+register "$(local_entry "$THEIRS_UVX")"
+assert_eq "a user's own uvx entry in /config, without this app's Supervisor URL, survives" "" "$(calls)"
+
+reset_config
 TOKEN="" register "$(user_entry "$OURS_URL")"
 assert_eq "without a Supervisor token, its earlier registration is removed and none added" \
     "mcp remove --scope user @/" "$(calls)"
@@ -182,7 +193,6 @@ register "$(user_entry "$OURS_URL")"
 fake_bin=$real_fake_bin
 assert_eq "without the server binary, likewise" "mcp remove --scope user @/" "$(calls)"
 assert_eq "and nothing is started" "" "$(cat "$stubs/supervise.calls" 2>/dev/null)"
-
 
 # ---------------------------------------------------------------------------
 # run_ha_mcp
