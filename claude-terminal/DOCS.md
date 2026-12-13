@@ -443,6 +443,24 @@ If you don't want the Home Assistant MCP integration, you can disable it in the 
 enable_ha_mcp: false
 ```
 
+### Using Your Own ha-mcp
+
+If you already run ha-mcp somewhere else — the ha-mcp app, or your own install — you can point Claude at it instead of the bundled one. Turn the bundled one off:
+
+```yaml
+enable_ha_mcp: false
+```
+
+Then register yours in the terminal:
+
+```bash
+claude mcp add-json --scope user home-assistant '{"type":"http","url":"http://<hostname>:9583/<secret path>"}'
+```
+
+The ha-mcp app prints its full MCP Server URL in its log. Use its hostname from its **Info** page (for example `b37de126-ha-mcp`): this app reaches it over Home Assistant's internal network. `--scope user` makes every session load it, wherever it starts, and the registration is kept in `/data/home` across restarts and updates.
+
+The app only removes `home-assistant` registrations it created itself. If yours is registered in the user scope while `enable_ha_mcp` is still on, the app keeps yours, does not start the bundled server, and says so in its log.
+
 ### Install as App (PWA)
 
 Claude Terminal can be installed as a Progressive Web App on your phone or tablet for quick access without opening a browser.
