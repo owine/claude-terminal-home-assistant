@@ -451,15 +451,15 @@ If you already run ha-mcp somewhere else — the ha-mcp app, or your own install
 enable_ha_mcp: false
 ```
 
-Then register yours in the terminal:
+Save and restart the app: on start it removes its own `home-assistant` registration. Then register yours in the terminal:
 
 ```bash
 claude mcp add-json --scope user home-assistant '{"type":"http","url":"http://<hostname>:9583/<secret path>"}'
 ```
 
-The ha-mcp app prints its full MCP Server URL in its log. Use its hostname from its **Info** page (for example `b37de126-ha-mcp`): this app reaches it over Home Assistant's internal network. `--scope user` makes every session load it, wherever it starts, and the registration is kept in `/data/home` across restarts and updates.
+The ha-mcp app prints its full MCP Server URL in its log. Use the hostname shown on its **Info** tab (for example `b37de126-ha-mcp`): this app reaches it over Home Assistant's internal network. For a separate install, use an address this app can reach. Keep the URL private — its secret path is what lets a client in. `--scope user` makes every session load it, whatever folder it starts in, and the registration is kept in `/data/home` across restarts and updates.
 
-The app only removes `home-assistant` registrations it created itself. If yours is registered in the user scope while `enable_ha_mcp` is still on, the app keeps yours, does not start the bundled server, and says so in its log.
+The app only ever removes `home-assistant` registrations it created itself. Once yours is registered in the user scope, the app keeps it even with `enable_ha_mcp` on: it does not start the bundled server, and logs a warning saying why. Setting `enable_ha_mcp: false` is the clean way, and silences that warning.
 
 ### Install as App (PWA)
 

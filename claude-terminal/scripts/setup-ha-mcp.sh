@@ -17,6 +17,7 @@ HA_MCP_BIN="/opt/ha-mcp/.venv/bin/ha-mcp-web"
 
 # Loopback only, next to ttyd's 7681. See run_ha_mcp for why it must never
 # listen on 0.0.0.0.
+#
 # Any URL this app has registered before must stay recognised in
 # HA_MCP_OWN_ENTRY, or a changed port/path would turn the old entry "foreign"
 # and keep the bundled server off.
