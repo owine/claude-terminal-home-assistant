@@ -1,5 +1,43 @@
 # Changelog
 
+## [3.7.0](https://github.com/owine/claude-terminal-home-assistant/compare/v3.6.3...v3.7.0) (2026-12-13)
+
+> **Requires Home Assistant 2026.12.2.** The bundled ha-mcp 9.5.0 needs 2026.12.1 or newer, and the app asks for 2026.12.2, which fixes a security issue in 2026.12.1. On an older Home Assistant, this update appears once you update Home Assistant.
+
+**4 features · 2 bug fixes · 1 dependency update**
+
+### ✨ Features
+
+- opt-in connection to Home Assistant Core's MCP server ([#666](https://github.com/owine/claude-terminal-home-assistant/issues/666))
+- **picker:** list other windows and check free memory before starting Claude ([#661](https://github.com/owine/claude-terminal-home-assistant/issues/661))
+- window bar for the terminal's tmux windows ([#663](https://github.com/owine/claude-terminal-home-assistant/issues/663))
+- terminal text size control in the header ([#662](https://github.com/owine/claude-terminal-home-assistant/issues/662))
+
+### 🐛 Bug Fixes
+
+- require Home Assistant 2026.12.2 for ha-mcp 9.5.0 ([#670](https://github.com/owine/claude-terminal-home-assistant/issues/670))
+- keep a user's own home-assistant MCP registration ([#665](https://github.com/owine/claude-terminal-home-assistant/issues/665))
+
+### 📦 Dependencies
+
+- update all non-major dependencies ([#668](https://github.com/owine/claude-terminal-home-assistant/issues/668))
+
+<!-- bundled-versions -->
+### Bundled versions
+
+| Component | Version |
+|---|---|
+| Claude Code | 2.1.332 ¹ |
+| ha-mcp | 9.5.0 |
+| ttyd | 1.7.7 |
+| tmux | 3.7c |
+| Node.js | 24.24.0 |
+| GitHub CLI | 2.106.1 |
+| Home Assistant CLI | 6.1.1 |
+| uv | 0.13.14 |
+
+¹ Claude Code updates itself on a running install; this is the version the image starts with.
+
 ## [3.6.3](https://github.com/owine/claude-terminal-home-assistant/compare/v3.6.2...v3.6.3) (2026-12-12)
 
 **1 bug fix · 2 dependency updates**
