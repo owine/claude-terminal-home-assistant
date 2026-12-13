@@ -1,7 +1,7 @@
 #!/bin/sh
 # Claude Code's headersHelper for the ha-core MCP server (setup-ha-core-mcp.sh).
 #
-# Claude runs this when it connects to Home Assistant's MCP server and sends
+# Claude runs this when it connects to Home Assistant Core's MCP server and sends
 # the JSON object it prints as request headers. The token comes from the
 # session's own environment - every Claude session here already has
 # SUPERVISOR_TOKEN (tmux.conf's update-environment) - so ~/.claude.json holds

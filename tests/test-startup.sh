@@ -69,7 +69,7 @@ assert_status "main starts the wrapper itself" 0 test -n "$wrapper"
 for slow in setup_persistent_packages init_docker setup_ha_mcp setup_ha_core_mcp; do
     assert_status "the wrapper is serving before $slow" 0 test "${wrapper:-999}" -lt "$(position "$slow")"
 done
-assert_status "Home Assistant's MCP server is registered right after ha-mcp" 0 \
+assert_status "Home Assistant Core's MCP server is registered right after ha-mcp" 0 \
     test "$(position setup_ha_core_mcp)" -eq "$(( $(position setup_ha_mcp) + 1 ))"
 assert_eq "the terminal still starts last" "start_web_terminal" "$(tail -1 "$order_file")"
 # /config is writable by other apps and Samba users, and boot runs as root:

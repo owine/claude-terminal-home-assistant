@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Unit tests for claude-terminal/scripts/setup-ha-core-mcp.sh and
-# ha-core-mcp-headers.sh: registering Home Assistant's own MCP server with
+# ha-core-mcp-headers.sh: registering Home Assistant Core's MCP server with
 # Claude Code (enable_ha_core_mcp), with claude and curl stubbed.
 
 # shellcheck source=tests/lib.sh

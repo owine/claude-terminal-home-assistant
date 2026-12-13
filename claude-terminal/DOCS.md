@@ -476,12 +476,12 @@ To set it up:
 2. Set `enable_ha_core_mcp: true` and restart this app.
 3. When another app's MCP server shows up as discovered under **Settings → Devices & services**, add it. Claude picks it up without a restart; run `/mcp` in Claude and reconnect `ha-core` if a session was already open.
 
-Choose what Claude gets in Home Assistant's MCP server options: **Expose all AI tools** (the default) serves everything, or pick tool sets. If the bundled ha-mcp is on, deselect the **Home Assistant** tool set — it overlaps ha-mcp, and Claude would see both. If you connected your own ha-mcp directly (see Using Your Own ha-mcp), deselect its tool set here too.
+Choose what Claude gets in Home Assistant Core's MCP server options: **Expose all AI tools** (the default) serves everything, or pick tool sets. If the bundled ha-mcp is on, deselect the **Home Assistant** tool set — it overlaps ha-mcp, and Claude would see both. If you connected your own ha-mcp directly (see Using Your Own ha-mcp), deselect its tool set here too.
 
 Good to know:
 
 - Tools from other apps reach Claude through Home Assistant's MCP client, which caps each call (30 seconds on current Home Assistant; ha-mcp's docs give 10), opens a new connection for every call, simplifies tool input schemas, and passes tools only. For ha-mcp itself, a direct connection works better.
-- At startup the app checks once whether Home Assistant's MCP server answers. If it is off, the app log says so at startup, and `/mcp` in Claude shows `ha-core` as failed until you turn it on. Right after a host reboot Home Assistant may not be up yet; the log then says it is not reachable yet, and Claude connects once it is.
+- At startup the app checks once whether Home Assistant Core's MCP server answers. If it is off, the app log says "Home Assistant Core's MCP server is not enabled", and `/mcp` in Claude shows `ha-core` as failed until you turn it on. Right after a host reboot Home Assistant may not be up yet: the log then says "Home Assistant is not reachable yet", and Claude connects once it is. If Home Assistant refuses the app's token, the log says so with the HTTP status.
 - Claude reaches the server through the Supervisor with this app's token, which a small helper reads from the session when Claude connects. The token is never written to Claude's configuration.
 - The app only ever removes or replaces an `ha-core` registration it created itself. If you already have an MCP server named `ha-core` of your own, the app keeps it, does not register Home Assistant's, and logs a warning saying how to switch (`claude mcp remove --scope user ha-core`, then restart the app).
 - Tools from other apps are only as trustworthy as those apps. With `dangerously_skip_permissions` on, Claude runs them without asking, and what they return can steer it.
