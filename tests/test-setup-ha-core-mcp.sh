@@ -121,4 +121,54 @@ set_config enable_ha_core_mcp "true"
 TOKEN="" register
 assert_eq "and with none, no claude runs" "" "$(calls)"
 
+# ---------------------------------------------------------------------------
+# probe_ha_core_mcp
+# ---------------------------------------------------------------------------
+printf '\n%s\n' "probe_ha_core_mcp"
+
+probe() {
+    rm -f "$stubs/curl.args" "$stubs/curl.stdin"
+    ( PATH="$stubs:$PATH"; SUPERVISOR_TOKEN=live-token
+      export CURL_CODE CURL_EXIT
+      probe_ha_core_mcp ) 2>&1
+}
+
+out=$(CURL_CODE=200 probe); rc=$?
+assert_contains "200: connected" "$out" "answers"
+assert_eq "and it returns 0" "0" "$rc"
+args=$(cat "$stubs/curl.args")
+assert_contains "it POSTs to Core's MCP endpoint" "$args" "http://supervisor/core/api/mcp"
+assert_contains "as JSON" "$args" "Content-Type: application/json"
+assert_contains "accepting a streamed answer" "$args" "Accept: application/json, text/event-stream"
+assert_contains "an MCP initialize request" "$args" '"method":"initialize"'
+assert_not_contains "the token stays off curl's command line" "$args" "live-token"
+assert_eq "and goes in on stdin as the header" "Authorization: Bearer live-token" \
+    "$(cat "$stubs/curl.stdin")"
+
+out=$(CURL_CODE=404 probe)
+assert_contains "404: says where to turn the server on" "$out" "Settings > System > AI"
+out=$(CURL_CODE=401 probe)
+assert_contains "401: the token was refused" "$out" "refused"
+out=$(CURL_CODE=503 probe)
+assert_contains "503: Core is not up yet" "$out" "not reachable yet"
+out=$(CURL_CODE=406 probe); rc=$?
+assert_contains "anything else: a warning naming the status" "$out" "HTTP 406"
+assert_eq "and still 0" "0" "$rc"
+
+# Real curl prints 000 AND exits non-zero when it cannot connect. Run under
+# bashio's shell options: an unguarded $(curl ...) would end the probe there,
+# which the cases above (options off) cannot see.
+# shellcheck disable=SC2016  # expanded by the inner shell
+out=$(run_under_bashio '
+    bashio::log.info() { printf "INFO: %s\n" "$*"; }
+    . "$REPO_ROOT/claude-terminal/scripts/setup-ha-core-mcp.sh"
+    PATH="$1:$PATH"
+    SUPERVISOR_TOKEN=live-token CURL_CODE=000 CURL_EXIT=7
+    export CURL_CODE CURL_EXIT
+    probe_ha_core_mcp
+    echo "probe returned"
+' "$stubs" 2>&1)
+assert_contains "under bashio's errexit, curl failing to connect is still logged" "$out" "not reachable yet"
+assert_contains "and the probe returns" "$out" "probe returned"
+
 finish_suite
