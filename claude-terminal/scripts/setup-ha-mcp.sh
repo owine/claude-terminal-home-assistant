@@ -173,22 +173,43 @@ start_ha_mcp_server() {
     fi
 }
 
-# unregister_ha_mcp - remove every registration of the server, in both scopes
-# it has ever lived in.
+# The entries this app has ever registered as "home-assistant", as a jq
+# predicate over one entry (null when there is none): today's loopback URL,
+# the stdio entry that ran the pre-installed binary, and the first versions'
+# `uvx ha-mcp@latest`. Anything else under that name is the user's own -
+# ha-mcp's app docs tell users to register theirs as "home-assistant", in the
+# local scope of the folder they ran claude in, /config by default - and this
+# file never removes it. $url is bound by ha_mcp_entry.
+# shellcheck disable=SC2016  # $url is jq's, not the shell's
+HA_MCP_OWN_ENTRY='def ours: type == "object" and (.url == $url
+    or ((.command // "") | startswith("/opt/ha-mcp/"))
+    or (.command == "uvx" and any(.args[]?; . == "ha-mcp@latest")));'
+
+# ha_mcp_entry <ours|foreign> <jq path> - whether ~/.claude.json holds, at
+# <path>, an entry of that kind. <path> may use $dir, the legacy /config
+# directory. An absent or unreadable file holds neither.
+ha_mcp_entry() {
+    local test
+    case "$1" in
+        ours) test='ours' ;;
+        foreign) test='. != null and (ours | not)' ;;
+    esac
+    jq -e --arg dir "${HA_MCP_LEGACY_DIR:-/config}" --arg url "$HA_MCP_URL" \
+        "${HA_MCP_OWN_ENTRY} $2 | ${test}" "$HOME/.claude.json" >/dev/null 2>&1
+}
+
+# unregister_ha_mcp - remove this app's registrations of the server, in both
+# scopes it has ever lived in, and nothing else.
 #
 # The server lives in the *user* scope, so every session loads it whatever
 # working_directory it starts in. Earlier versions registered it with no
 # --scope, which is the local scope: ~/.claude.json keys that by the directory
-# claude ran in, /config, and a session started anywhere else - a subdirectory
-# of /config or a git repo inside it included - never loaded it. Such an entry
-# is a stdio one that launches ha-mcp by itself, so it goes on every path, the
-# disabled one included. It is removed by scope: with both present, a bare
-# `claude mcp remove` refuses to choose. jq looks first, so a boot with nothing
-# to migrate spends no claude call on it. HA_MCP_LEGACY_DIR is a test seam.
-#
-# The user-scope remove runs every time: `claude mcp add` will not replace an
-# existing entry, and that is also what replaces the stdio entry of earlier
-# versions with the URL one.
+# claude ran in, /config, and a session started anywhere else never loaded it.
+# Such an entry is a stdio one that launches ha-mcp by itself, so it goes on
+# every path, the disabled one included. It is removed by scope: with both
+# present, a bare `claude mcp remove` refuses to choose. jq looks first, so a
+# boot with nothing of ours registered spends no claude call.
+# HA_MCP_LEGACY_DIR is a test seam.
 #
 # Every claude call in this file runs on the boot path, ahead of
 # start_web_terminal, so none may block startup: a wedged claude binary (e.g.
@@ -198,12 +219,14 @@ start_ha_mcp_server() {
 # 30s is ample.
 unregister_ha_mcp() {
     local legacy_dir="${HA_MCP_LEGACY_DIR:-/config}"
-    if jq -e --arg dir "$legacy_dir" '.projects[$dir].mcpServers["home-assistant"]' \
-        "$HOME/.claude.json" >/dev/null 2>&1; then
+    # shellcheck disable=SC2016  # $dir is jq's
+    if ha_mcp_entry ours '.projects[$dir].mcpServers["home-assistant"]'; then
         bashio::log.info "Removing ha-mcp's old registration in ${legacy_dir}'s local scope"
         (cd "$legacy_dir" && timeout 30 claude mcp remove --scope local home-assistant) >/dev/null 2>&1 || true
     fi
-    timeout 30 claude mcp remove --scope user home-assistant >/dev/null 2>&1 || true
+    if ha_mcp_entry ours '.mcpServers["home-assistant"]'; then
+        timeout 30 claude mcp remove --scope user home-assistant >/dev/null 2>&1 || true
+    fi
 }
 
 configure_ha_mcp_server() {
@@ -233,6 +256,17 @@ configure_ha_mcp_server() {
     if [ ! -x "$HA_MCP_BIN" ]; then
         bashio::log.warning "ha-mcp binary not found at ${HA_MCP_BIN} - setup skipped"
         bashio::log.warning "This may indicate a build issue. Try reinstalling the app."
+        unregister_ha_mcp
+        return 0
+    fi
+
+    # A user-scope "home-assistant" this app did not write is the user's own
+    # ha-mcp. It stays, and under a taken name the bundled server could not be
+    # registered, so it is not started either. Its own old local-scope entry
+    # still goes.
+    if ha_mcp_entry foreign '.mcpServers["home-assistant"]'; then
+        bashio::log.warning "Claude already has a user-scope 'home-assistant' MCP server that this app did not register: keeping it, and not starting the bundled ha-mcp"
+        bashio::log.warning "To use the bundled one instead, run 'claude mcp remove --scope user home-assistant' and restart the app; to silence this, set enable_ha_mcp: false"
         unregister_ha_mcp
         return 0
     fi
