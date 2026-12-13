@@ -241,6 +241,12 @@ jobs:
             || { echo "ERROR: unexpected ha-mcp registration: $ENTRY"; exit 1; }
           echo "ha-mcp: serving on loopback, settings page off, registered by URL"
 
+          # enable_ha_core_mcp is off by default: nothing may be registered.
+          CORE_ENTRY=$(docker exec smoke-test jq -c '.mcpServers["ha-core"]' /data/home/.claude.json)
+          [ "$CORE_ENTRY" = "null" ] \
+            || { echo "ERROR: ha-core registered with enable_ha_core_mcp off: $CORE_ENTRY"; exit 1; }
+          echo "ha-core: not registered by default"
+
           # Verify wrapper returns HTTP 200 — proves the Node service started
           WRAP_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:7680/)
           [ "$WRAP_CODE" = "200" ] || { echo "ERROR: wrapper returned HTTP $WRAP_CODE"; exit 1; }

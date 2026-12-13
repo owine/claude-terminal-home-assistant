@@ -1351,6 +1351,17 @@ setup_ha_mcp() {
     fi
 }
 
+# Register Home Assistant Core's MCP server (opt-in, enable_ha_core_mcp). Its
+# script unregisters when the option is off, so it is sourced either way.
+setup_ha_core_mcp() {
+    if [ -f "/opt/scripts/setup-ha-core-mcp.sh" ]; then
+        source /opt/scripts/setup-ha-core-mcp.sh
+        configure_ha_core_mcp || bashio::log.warning "Home Assistant Core's MCP server setup encountered issues but continuing..."
+    else
+        bashio::log.info "setup-ha-core-mcp.sh not found, skipping Home Assistant Core's MCP server"
+    fi
+}
+
 # Main execution
 main() {
     # Every step runs from /, not /config. The image's WORKDIR is /config and
@@ -1386,10 +1397,12 @@ main() {
     init_docker
     migrate_legacy_packages
     setup_ha_mcp
+    setup_ha_core_mcp
     run_init_commands
 
-    # Last: ha-mcp must be registered, and persistent packages on PATH, before
-    # the first Claude session launches inside tmux.
+    # Last: ha-mcp and Home Assistant Core's MCP server must be registered,
+    # and persistent packages on PATH, before the first Claude session launches
+    # inside tmux.
     start_web_terminal
 }
 

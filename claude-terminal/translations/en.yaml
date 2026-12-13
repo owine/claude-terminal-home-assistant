@@ -34,10 +34,18 @@ configuration:
       (the recorder's home-assistant_v2.db, ZHA's zigbee.db): none,
       read_only, or full.
   enable_ha_mcp:
-    name: Home Assistant MCP server
+    name: Bundled ha-mcp server
     description: >-
       Connect Claude to Home Assistant through the bundled ha-mcp server, so
       it can read states and call services.
+  enable_ha_core_mcp:
+    name: Home Assistant Core's MCP server
+    description: >-
+      Also connect Claude, as the MCP server "ha-core", to Home Assistant's
+      built-in MCP server, and through it to the MCP servers other apps
+      offer that you have added under Settings > Devices & services. Turn
+      the server on under Settings > System > AI first. Separate from the
+      bundled ha-mcp above.
   working_directory:
     name: Working directory
     description: >-
