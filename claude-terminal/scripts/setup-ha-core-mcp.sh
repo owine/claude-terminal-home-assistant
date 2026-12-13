@@ -5,9 +5,11 @@
 # Core's mcp_server integration serves, at /api/mcp, every AI tool set its
 # options select: Home Assistant's own, those integrations add, and - since
 # HA 2026.10 - each MCP server another app announced through Supervisor
-# discovery and the user added in Devices & services (Core's MCP client turns
-# each into a tool set, mcp-<slug>). One registration here brings Claude
-# whatever the user has connected in Home Assistant.
+# discovery and the user added in Devices & services. Core's MCP client turns
+# each into a tool set with the id mcp-<slug>, or mcp-<config entry id> when
+# the entry has no slug, and names its tools <server name>__<tool> (in Claude,
+# mcp__ha-core__esphome-device-builder__get_config). One registration here
+# brings Claude whatever the user has connected in Home Assistant.
 #
 # Why this route: an app cannot read Supervisor's discovery messages (GET
 # /discovery is Core-only; each carries its server's secret-path URL, which

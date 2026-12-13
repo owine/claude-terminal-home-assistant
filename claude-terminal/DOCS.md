@@ -424,7 +424,7 @@ The MCP (Model Context Protocol) server automatically connects to your Home Assi
 
 ha-mcp needs Home Assistant 2026.12.1 or newer, and the app asks for 2026.12.2, which fixes a security issue in 2026.12.1. The app declares that minimum, so Home Assistant holds back an update of this app until Core is new enough.
 
-The app runs ha-mcp as one background server, shared by every Claude session, listening only inside the app (`127.0.0.1:7682`). Its output appears in the app log with an `[ha-mcp]` prefix, and the app restarts it if it stops. If Claude shows the `home-assistant` server as failed (for example, a session started while the app was still booting), run `/mcp` in Claude and reconnect it.
+The app runs ha-mcp as one background server, shared by every Claude session, listening only inside the app (`127.0.0.1:7682`). Its output appears in the app log with an `[ha-mcp]` prefix, and the app restarts it if it stops. Two of its lines at every start are expected here: `Disabled tools: ha_config_set_yaml` (ha-mcp leaves YAML editing off by default) and a warning that it `Could not announce this server to Home Assistant` (ha-mcp offers itself to Home Assistant's MCP integration only when it runs as its own app). If Claude shows the `home-assistant` server as failed (for example, a session started while the app was still booting), run `/mcp` in Claude and reconnect it.
 
 ha-mcp's own settings page is turned off: in this app it would edit this app's configuration, not ha-mcp's. ha-mcp runs with the defaults of its own Home Assistant app (best-practice checks and automatic backups of what it changes on; read-only mode off). Its state lives in `/data/ha-mcp`, and its backups in `/data/ha_mcp_backups`; both are part of the app's Home Assistant backups.
 
@@ -466,7 +466,7 @@ The app only ever removes `home-assistant` registrations it created itself. Once
 
 Home Assistant has a built-in MCP server, and since Home Assistant 2026.10 other apps can announce their own MCP servers to it. Turn on `enable_ha_core_mcp` (labelled "Home Assistant Core's MCP server" on the Configuration tab) and the app registers Home Assistant's server with Claude as `ha-core`, so Claude gets every tool set Home Assistant serves there:
 
-- Home Assistant's own (**Device control**, **Home Assistant**)
+- Home Assistant's own: **Device control** (id `assist`) and **Home Assistant** (id `homeassistant`)
 - tool sets that integrations add
 - MCP servers other apps announced, once you add them under **Settings → Devices & services**
 
@@ -476,7 +476,9 @@ To set it up:
 2. Set `enable_ha_core_mcp: true` and restart this app.
 3. When another app's MCP server shows up as discovered under **Settings → Devices & services**, add it. No app restart is needed: new Claude sessions see it; in a session already open, run `/mcp` and reconnect `ha-core`.
 
-Choose what Claude gets in the server's options (**Settings → System → AI**, then **Configure** next to **Main URL**): **Expose all AI tools** (the default) serves everything, or pick tool sets. If the bundled ha-mcp is on, deselect the **Home Assistant** tool set — it overlaps ha-mcp, and Claude would see both. If you connected your own ha-mcp directly (see Using Your Own ha-mcp), deselect its tool set here too.
+Choose what Claude gets in the server's options (**Settings → System → AI**, then **Configure** next to **Main URL**): **Expose all AI tools** (the default) serves everything, or pick tool sets. If the bundled ha-mcp is on, deselect Home Assistant's own two sets, **Device control** and **Home Assistant**: both overlap ha-mcp, and Claude would see the same abilities twice. If you connected your own ha-mcp directly (see Using Your Own ha-mcp), deselect its tool set here too.
+
+Keep the selection to the sets you use. With **Expose all AI tools** on, every integration that adds a tool set reaches Claude as well, and some add many: Spook's set alone brings over 200 tools, among them ones that clear statistics, remove devices, uninstall apps and install updates.
 
 Good to know:
 
@@ -484,7 +486,7 @@ Good to know:
 - At startup the app checks once whether Home Assistant Core's MCP server answers. If it is off, the app log says "Home Assistant Core's MCP server is not enabled", and `/mcp` in Claude shows `ha-core` as failed until you turn it on. Right after a host reboot Home Assistant may not be up yet: the log then says "Home Assistant is not reachable yet". Claude sessions started after Home Assistant is up connect; in one already open, run `/mcp` and reconnect `ha-core`. If Home Assistant refuses the app's token, the log says so with the HTTP status.
 - Claude reaches the server through the Supervisor with this app's token, which a small helper reads from the session when Claude connects. The token is never written to Claude's configuration.
 - The app only ever removes or replaces an `ha-core` registration it created itself. If you already have an MCP server named `ha-core` of your own, the app keeps it, does not register Home Assistant's, and logs a warning saying how to switch (`claude mcp remove --scope user ha-core`, then restart the app).
-- Tools from other apps are only as trustworthy as those apps. With `dangerously_skip_permissions` on, Claude runs them without asking, and what they return can steer it.
+- Tools from other apps and from integrations are only as trustworthy as what provides them. With `dangerously_skip_permissions` on, Claude runs them without asking, and what they return can steer it.
 
 ### Install as App (PWA)
 
