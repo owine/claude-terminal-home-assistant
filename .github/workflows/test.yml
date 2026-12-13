@@ -240,6 +240,7 @@ jobs:
           [ "$ENTRY" = '{"type":"http","url":"http://127.0.0.1:7682/mcp"}' ] \
             || { echo "ERROR: unexpected ha-mcp registration: $ENTRY"; exit 1; }
           echo "ha-mcp: serving on loopback, settings page off, registered by URL"
+
           # enable_ha_core_mcp is off by default: nothing may be registered.
           CORE_ENTRY=$(docker exec smoke-test jq -c '.mcpServers["ha-core"]' /data/home/.claude.json)
           [ "$CORE_ENTRY" = "null" ] \
