@@ -21,7 +21,7 @@ So each suite sources the script under test with `bashio` stubbed, and points
 it at a temporary fixture tree:
 
 - **`main` is not executed.** `run.sh`, `health-check.sh`, `setup-ha-mcp.sh`,
-  `claude-session-picker.sh` and `persist-install` all guard their entrypoint with
+  `setup-ha-core-mcp.sh`, `claude-session-picker.sh` and `persist-install` all guard their entrypoint with
   `[ "${BASH_SOURCE[0]}" = "${0}" ]`, so sourcing them defines functions
   without starting the app.
 - **Absolute paths reach fixtures through a prefix seam.** `CLAUDE_BIN_PREFIX`

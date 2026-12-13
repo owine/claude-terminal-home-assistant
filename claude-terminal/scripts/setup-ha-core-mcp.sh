@@ -68,7 +68,8 @@ unregister_ha_core_mcp() {
 
 # probe_ha_core_mcp - ask Core's MCP server once whether it answers, and say
 # in the log what to do if not. Never fails: run in the background, so boot
-# does not wait on it, and Claude reconnects on its own once Core answers.
+# does not wait on it. Claude sessions started once Core answers connect;
+# an open one needs /mcp to reconnect.
 #
 # The token goes to curl on stdin (-H @-), not its command line. curl prints
 # 000 *and* exits non-zero when it cannot connect or times out; under

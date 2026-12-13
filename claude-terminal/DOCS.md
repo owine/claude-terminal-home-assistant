@@ -382,7 +382,7 @@ The terminal is one tmux session, and it can hold several windows, each with its
 - `Ctrl+B d` detaches only the browser you pressed it in, which then reconnects to the same session by itself
 - With mouse mode on (`tmux_mouse_mode`, the default), clicking a window's name in the status bar switches to it
 
-**What two Claudes cost.** Each Claude takes several hundred MB of memory, which matters on a 2–4 GB Raspberry Pi or Home Assistant Green; `claude-doctor` shows what is free. Two Claudes share `/config`, so they can overwrite each other's changes, and one can restart Home Assistant under the other. They also share your plan's usage limits. The Home Assistant MCP server is one shared process, so a second Claude adds nothing there.
+**What two Claudes cost.** Each Claude takes several hundred MB of memory, which matters on a 2–4 GB Raspberry Pi or Home Assistant Green; `claude-doctor` shows what is free. Two Claudes share `/config`, so they can overwrite each other's changes, and one can restart Home Assistant under the other. They also share your plan's usage limits. The bundled ha-mcp server is one shared process, so a second Claude adds nothing there.
 
 ## Features
 
@@ -406,7 +406,7 @@ The terminal is one tmux session, and it can hold several windows, each with its
 
 ## Home Assistant MCP Integration
 
-This app includes the [homeassistant-ai/ha-mcp](https://github.com/homeassistant-ai/ha-mcp) MCP server, enabling Claude to directly interact with your Home Assistant instance using natural language.
+This app includes the [homeassistant-ai/ha-mcp](https://github.com/homeassistant-ai/ha-mcp) MCP server, enabling Claude to directly interact with your Home Assistant instance using natural language. Home Assistant's own MCP server is a second, opt-in route, described under Home Assistant's Own MCP Server below.
 
 ### What You Can Do
 
@@ -472,16 +472,16 @@ Home Assistant has a built-in MCP server, and since Home Assistant 2026.10 other
 
 To set it up:
 
-1. In Home Assistant, turn on the MCP server under **Settings → System → AI**.
+1. In Home Assistant, go to **Settings → System → AI**. If the **Model Context Protocol** card shows an **Enable** button, select it.
 2. Set `enable_ha_core_mcp: true` and restart this app.
-3. When another app's MCP server shows up as discovered under **Settings → Devices & services**, add it. Claude picks it up without a restart; run `/mcp` in Claude and reconnect `ha-core` if a session was already open.
+3. When another app's MCP server shows up as discovered under **Settings → Devices & services**, add it. No app restart is needed: new Claude sessions see it; in a session already open, run `/mcp` and reconnect `ha-core`.
 
-Choose what Claude gets in Home Assistant Core's MCP server options: **Expose all AI tools** (the default) serves everything, or pick tool sets. If the bundled ha-mcp is on, deselect the **Home Assistant** tool set — it overlaps ha-mcp, and Claude would see both. If you connected your own ha-mcp directly (see Using Your Own ha-mcp), deselect its tool set here too.
+Choose what Claude gets in the server's options (**Settings → System → AI**, then **Configure** next to **Main URL**): **Expose all AI tools** (the default) serves everything, or pick tool sets. If the bundled ha-mcp is on, deselect the **Home Assistant** tool set — it overlaps ha-mcp, and Claude would see both. If you connected your own ha-mcp directly (see Using Your Own ha-mcp), deselect its tool set here too.
 
 Good to know:
 
 - Tools from other apps reach Claude through Home Assistant's MCP client, which caps each call (30 seconds on current Home Assistant; ha-mcp's docs give 10), opens a new connection for every call, simplifies tool input schemas, and passes tools only. For ha-mcp itself, a direct connection works better.
-- At startup the app checks once whether Home Assistant Core's MCP server answers. If it is off, the app log says "Home Assistant Core's MCP server is not enabled", and `/mcp` in Claude shows `ha-core` as failed until you turn it on. Right after a host reboot Home Assistant may not be up yet: the log then says "Home Assistant is not reachable yet", and Claude connects once it is. If Home Assistant refuses the app's token, the log says so with the HTTP status.
+- At startup the app checks once whether Home Assistant Core's MCP server answers. If it is off, the app log says "Home Assistant Core's MCP server is not enabled", and `/mcp` in Claude shows `ha-core` as failed until you turn it on. Right after a host reboot Home Assistant may not be up yet: the log then says "Home Assistant is not reachable yet". Claude sessions started after Home Assistant is up connect; in one already open, run `/mcp` and reconnect `ha-core`. If Home Assistant refuses the app's token, the log says so with the HTTP status.
 - Claude reaches the server through the Supervisor with this app's token, which a small helper reads from the session when Claude connects. The token is never written to Claude's configuration.
 - The app only ever removes or replaces an `ha-core` registration it created itself. If you already have an MCP server named `ha-core` of your own, the app keeps it, does not register Home Assistant's, and logs a warning saying how to switch (`claude mcp remove --scope user ha-core`, then restart the app).
 - Tools from other apps are only as trustworthy as those apps. With `dangerously_skip_permissions` on, Claude runs them without asking, and what they return can steer it.
