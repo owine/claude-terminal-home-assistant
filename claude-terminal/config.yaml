@@ -20,8 +20,9 @@ arch:
 # floor matches config.yaml" step fails an ha-mcp bump that raises it.
 # 9.5.0 raised it to 2026.12.1 for its HACS component, which installs into
 # Core's own environment; this app's venv is not exposed to that, but the
-# floor stays level with ha-mcp's rather than tracking why each one moved.
-homeassistant: "2026.12.1"
+# floor never sits below ha-mcp's. It is 2026.12.2, one above, because
+# 2026.12.1 has a security issue that 2026.12.2 fixes.
+homeassistant: "2026.12.2"
 
 # External resources
 url: "https://github.com/owine/claude-terminal-home-assistant"

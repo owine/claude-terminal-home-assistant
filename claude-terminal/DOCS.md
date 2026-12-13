@@ -422,7 +422,7 @@ This app includes the [homeassistant-ai/ha-mcp](https://github.com/homeassistant
 
 The MCP (Model Context Protocol) server automatically connects to your Home Assistant using the Supervisor API. No manual configuration or token setup is required - it just works!
 
-ha-mcp needs Home Assistant 2026.12.1 or newer. The app declares that minimum, so Home Assistant holds back an update of this app until Core is new enough.
+ha-mcp needs Home Assistant 2026.12.1 or newer, and the app asks for 2026.12.2, which fixes a security issue in 2026.12.1. The app declares that minimum, so Home Assistant holds back an update of this app until Core is new enough.
 
 The app runs ha-mcp as one background server, shared by every Claude session, listening only inside the app (`127.0.0.1:7682`). Its output appears in the app log with an `[ha-mcp]` prefix, and the app restarts it if it stops. If Claude shows the `home-assistant` server as failed (for example, a session started while the app was still booting), run `/mcp` in Claude and reconnect it.
 
