@@ -1,5 +1,33 @@
 # Changelog
 
+## [3.7.1](https://github.com/owine/claude-terminal-home-assistant/compare/v3.7.0...v3.7.1) (2026-12-14)
+
+**1 bug fix · 1 dependency update**
+
+### 🐛 Bug Fixes
+
+- keep ha-mcp's registration when it is already current ([#671](https://github.com/owine/claude-terminal-home-assistant/issues/671))
+
+### 📦 Dependencies
+
+- update dependency cli/cli to v2.107.0 ([#674](https://github.com/owine/claude-terminal-home-assistant/issues/674))
+
+<!-- bundled-versions -->
+### Bundled versions
+
+| Component | Version |
+|---|---|
+| Claude Code | 2.1.332 ¹ |
+| ha-mcp | 9.5.0 |
+| ttyd | 1.7.7 |
+| tmux | 3.7c |
+| Node.js | 24.24.0 |
+| GitHub CLI | 2.107.0 |
+| Home Assistant CLI | 6.1.1 |
+| uv | 0.13.14 |
+
+¹ Claude Code updates itself on a running install; this is the version the image starts with.
+
 ## [3.7.0](https://github.com/owine/claude-terminal-home-assistant/compare/v3.6.3...v3.7.0) (2026-12-13)
 
 > **Requires Home Assistant 2026.12.2.** The bundled ha-mcp 9.5.0 needs 2026.12.1 or newer, and the app asks for 2026.12.2, which fixes a security issue in 2026.12.1. On an older Home Assistant, this update appears once you update Home Assistant.
