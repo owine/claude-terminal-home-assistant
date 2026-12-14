@@ -209,7 +209,7 @@ RUN set -eux; \
 # Install GitHub CLI (gh command) with SHA256 verification
 # Download appropriate binary based on build architecture
 # renovate: datasource=github-releases depName=cli/cli
-ARG GH_CLI_VERSION=2.106.1
+ARG GH_CLI_VERSION=2.107.0
 # Pipes without pipefail: a failed stage leaves EXPECTED_SHA empty, which the
 # [ -z ] guard rejects; an empty ACTUAL_SHA then fails the != comparison.
 # hadolint ignore=DL4006
