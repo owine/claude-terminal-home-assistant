@@ -488,6 +488,26 @@ Good to know:
 - The app only ever removes or replaces an `ha-core` registration it created itself. If you already have an MCP server named `ha-core` of your own, the app keeps it, does not register Home Assistant's, and logs a warning saying how to switch (`claude mcp remove --scope user ha-core`, then restart the app).
 - Tools from other apps and from integrations are only as trustworthy as what provides them. With `dangerously_skip_permissions` on, Claude runs them without asking, and what they return can steer it.
 
+To have Claude ask you first before the tools that change things, add `ask` rules to Claude's settings, `/data/home/.claude/settings.json` (create it if it is missing, or add to its `permissions` block). An `ask` rule holds even with `dangerously_skip_permissions` on. For the ESPHome Device Builder, these cover flashing a device and every change to configurations and secrets:
+
+```json
+{
+  "permissions": {
+    "ask": [
+      "mcp__ha-core__esphome-device-builder__install",
+      "mcp__ha-core__esphome-device-builder__create_device",
+      "mcp__ha-core__esphome-device-builder__update_config",
+      "mcp__ha-core__esphome-device-builder__add_component",
+      "mcp__ha-core__esphome-device-builder__upsert_automation",
+      "mcp__ha-core__esphome-device-builder__delete_automation",
+      "mcp__ha-core__esphome-device-builder__set_secret"
+    ]
+  }
+}
+```
+
+`install` compiles and flashes the device, which cannot be undone, and `set_secret` can overwrite a value in ESPHome's `secrets.yaml` for good. The rest of its tools only read or build. If you registered the app as a server of its own, put that server's name in place of `ha-core`. Other tool sets have tools like these too, Spook's among them: `/mcp` in Claude lists each server's tools, and the same kind of rule covers any of them. Claude applies the change to open sessions too, and `/permissions` lists every rule with the file it comes from.
+
 ### Install as App (PWA)
 
 Claude Terminal can be installed as a Progressive Web App on your phone or tablet for quick access without opening a browser.
