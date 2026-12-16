@@ -236,10 +236,10 @@ jobs:
             || { echo "ERROR: ha-mcp listens on '${LISTEN}', want only 127.0.0.1:7682"; exit 1; }
           SETTINGS_CODE=$(docker exec smoke-test curl -s -o /dev/null -w "%{http_code}" --max-time 5 http://127.0.0.1:7682/mcp/settings || true)
           [ "$SETTINGS_CODE" = "404" ] || { echo "ERROR: ha-mcp settings page answered HTTP $SETTINGS_CODE, want 404"; exit 1; }
-          ENTRY=$(docker exec smoke-test jq -c '.mcpServers["home-assistant"]' /data/home/.claude.json)
+          ENTRY=$(docker exec smoke-test jq -c '.mcpServers["ha-mcp"]' /data/home/.claude.json)
           [ "$ENTRY" = '{"type":"http","url":"http://127.0.0.1:7682/mcp"}' ] \
             || { echo "ERROR: unexpected ha-mcp registration: $ENTRY"; exit 1; }
-          echo "ha-mcp: serving on loopback, settings page off, registered by URL"
+          echo "ha-mcp: serving on loopback, settings page off, registered as ha-mcp by URL"
 
           # enable_ha_core_mcp is off by default: nothing may be registered.
           CORE_ENTRY=$(docker exec smoke-test jq -c '.mcpServers["ha-core"]' /data/home/.claude.json)
