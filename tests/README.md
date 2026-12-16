@@ -9,7 +9,8 @@ tests/run-tests.sh health     # only suites whose filename matches "health"
 ```
 
 No dependencies beyond bash and the usual POSIX tools. Runs in CI as the
-**Unit tests** job in `test.yml`, alongside the wrapper's JavaScript tests.
+**Unit tests** job in `test.yml`, alongside the wrapper's JavaScript tests,
+and again in each **Test build** job inside the image it just built.
 
 ## How it works
 
@@ -108,6 +109,19 @@ and will catch it; to see it locally, run the suite in the app image:
 ```bash
 docker run --rm -v "$PWD:/repo:ro" -w /repo --entrypoint bash \
   local/claude-terminal-prowine tests/run-tests.sh
+```
+
+**The image's tools are BusyBox's.** `grep`, `find`, `sed`, `stat` and the rest
+in the app are BusyBox 1.37, not GNU, and a GNU-only flag fails there however
+it fares on a runner or a Mac: 3.8.1 shipped `grep -r --include`, which
+BusyBox rejects with exit 2, behind a `2>/dev/null` that hid it, and its
+old-name warning found nothing on any install. That is why the Test build jobs
+rerun every suite in the image. Locally, the base image is enough for
+everything but `test-tmux-conf.sh` (no tmux there), and needs no build:
+
+```bash
+docker run --rm -v "$PWD:/repo:ro" -w /repo --entrypoint bash \
+  ghcr.io/home-assistant/base:3.24 tests/run-tests.sh
 ```
 
 ## Test seams in production code

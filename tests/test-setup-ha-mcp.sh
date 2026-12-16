@@ -202,6 +202,15 @@ rm -f "$legacy_dir/CLAUDE.md"
 seed_and_register "mkdir -p .claude/skills && for i in 1 2 3 4 5 6 7; do echo '$OLD_TOOL' > .claude/skills/s\$i.md; done"
 assert_eq "past five files, the rest are counted, not listed" "5" "$(logs | grep -c "names 'mcp__home-assistant'")"
 assert_contains "in one line" "$(logs)" "...and 2 more files"
+# The line's command is pasted into the app's terminal, whose grep and find
+# are BusyBox's: it must run there and list every file. CI runs this suite
+# in the image too, which is what catches a flag BusyBox lacks.
+hint=$(logs | grep -o "find ~/.claude .* lists them" | sed 's/ lists them$//')
+first=$(logs | grep -m1 -o "/[^ ]*/\.claude/skills/s[0-9]\.md")
+assert_eq "and the command it gives lists all seven" "7" \
+    "$( (HOME="${first%%/.claude/*}"; eval "$hint") | grep -c '/skills/s[0-9]\.md$')"
+seed_and_register "mkdir -p shared && echo '$OLD_TOOL' > shared/lights.md && mkdir -p .claude && ln -s \"\$PWD/shared\" .claude/skills"
+assert_contains "a skills folder that is a symlink is read through" "$(logs)" ".claude/skills/lights.md names"
 seed_and_register "mkdir -p .claude/skills && echo 'mcp__ha-mcp__ha_search_entities' > .claude/skills/new.md"
 assert_not_contains "the new names are not warned about" "$(logs)" "names 'mcp__home-assistant'"
 

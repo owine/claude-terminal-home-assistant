@@ -283,6 +283,11 @@ unregister_ha_mcp_local() {
 # Not transcripts or caches: those record old tool calls as history, and
 # only *.md and *.json are read. Up to five files are named; past that, a
 # count, so a large memory cannot flood the log.
+#
+# find picks the files, not grep: the image's grep is BusyBox's, which has
+# no --include and exits 2 on it, and 3.8.1 shipped a scan that found
+# nothing that way. -H follows a folder that is itself a symlink, as grep -r
+# did. CI runs this suite inside the built image to keep it honest.
 HA_MCP_OLD_NAME_SHOWN=5
 warn_old_ha_mcp_names() {
     local dir="${HA_MCP_LEGACY_DIR:-/config}" base found=() file count=0
@@ -296,8 +301,8 @@ warn_old_ha_mcp_names() {
         [ -e "$file" ] || continue
         while IFS= read -r file; do
             [ -n "$file" ] && found+=("$file")
-        done < <(grep -rlF --include='*.md' --include='*.json' \
-            "mcp__${HA_MCP_OLD_NAME}" "$file" 2>/dev/null || true)
+        done < <(find -H "$file" -type f \( -name '*.md' -o -name '*.json' \) \
+            -exec grep -lF "mcp__${HA_MCP_OLD_NAME}" {} + 2>/dev/null)
     done
     [ "${#found[@]}" -gt 0 ] || return 0
     for file in "${found[@]}"; do
@@ -306,7 +311,7 @@ warn_old_ha_mcp_names() {
         bashio::log.warning "${file} names 'mcp__${HA_MCP_OLD_NAME}', the bundled ha-mcp's tools before 3.8: they are now 'mcp__${HA_MCP_NAME}__<tool>'. Rules, hooks and tool lists naming the old ones no longer match, and instructions point at tools that are gone. Rename them there"
     done
     if [ "$count" -gt "$HA_MCP_OLD_NAME_SHOWN" ]; then
-        bashio::log.warning "...and $((count - HA_MCP_OLD_NAME_SHOWN)) more files name 'mcp__${HA_MCP_OLD_NAME}'; grep -rl --include='*.md' --include='*.json' mcp__${HA_MCP_OLD_NAME} ~/.claude ${dir} lists them"
+        bashio::log.warning "...and $((count - HA_MCP_OLD_NAME_SHOWN)) more files name 'mcp__${HA_MCP_OLD_NAME}'; find ~/.claude ${dir} \\( -name '*.md' -o -name '*.json' \\) -exec grep -lF mcp__${HA_MCP_OLD_NAME} {} + lists them"
     fi
     return 0
 }

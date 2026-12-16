@@ -284,17 +284,20 @@ jobs:
           print(f"Core floor: config.yaml {have} >= ha-mcp {need}")
           ' "$FLOOR"
 
-      # tests/test-tmux-conf.sh again, on the image's own tmux. The Unit tests
-      # job runs it on the runner's (Ubuntu 26.04: tmux 3.6), which has no
-      # get-clipboard, so the OSC 52 read checks skip there. Here a tmux
+      # The shell suites again, inside the image: its grep, find, sed and the
+      # rest are BusyBox's, not the runner's GNU tools, and they are what the
+      # scripts run on. 3.8.1 shipped a grep --include, which BusyBox rejects,
+      # through a green Unit tests job. Here also tests/test-tmux-conf.sh gets
+      # the image's own tmux: the runner's (Ubuntu 26.04: tmux 3.6) has no
+      # get-clipboard, so the OSC 52 read checks skip there, and here a tmux
       # without it fails the suite.
-      - name: tmux config tests on the image's tmux
+      - name: Shell tests on the image's tools
         if: needs.init.outputs.code == 'true'
         env:
           IMAGE: ${{ matrix.image }}:test
         run: |
           docker run --rm --entrypoint bash -e CI=true -e CTP_REQUIRE_GET_CLIPBOARD=1 \
-            -v "$PWD:/repo:ro" -w /repo "$IMAGE" tests/run-tests.sh tmux
+            -v "$PWD:/repo:ro" -w /repo "$IMAGE" tests/run-tests.sh
 
       - name: Show container logs
         if: always() && needs.init.outputs.code == 'true'
