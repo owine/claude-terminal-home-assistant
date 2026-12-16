@@ -18,7 +18,10 @@ set +e
 
 # claude: logs each invocation's arguments one per line, then ---, and a
 # one-line summary per call; exits CLAUDE_STATUS.
-# curl: records its arguments and stdin, prints CURL_CODE, exits CURL_EXIT.
+# curl: every call's arguments go to curl.log, one line per call. The probe's
+# POST (it alone has --data) records its arguments and stdin, prints
+# CURL_CODE and exits CURL_EXIT. A GET answers with the file respond() wrote
+# for its URL, or fails as curl -f does on a 404.
 stubs=$(new_tmpdir)
 cat > "$stubs/claude" <<EOT
 #!/bin/sh
@@ -30,11 +33,27 @@ exit "\${CLAUDE_STATUS:-0}"
 EOT
 cat > "$stubs/curl" <<EOT
 #!/bin/sh
-for arg in "\$@"; do printf '%s\n' "\$arg"; done > "$stubs/curl.args"
-cat > "$stubs/curl.stdin"
-printf '%s' "\${CURL_CODE:-200}"
-exit "\${CURL_EXIT:-0}"
+url=""; post=no
+for arg in "\$@"; do
+    case "\$arg" in http://*) url=\$arg ;; --data) post=yes ;; esac
+done
+printf '%s\n' "\$*" >> "$stubs/curl.log"
+if [ "\$post" = yes ]; then
+    for arg in "\$@"; do printf '%s\n' "\$arg"; done > "$stubs/curl.args"
+    cat > "$stubs/curl.stdin"
+    printf '%s' "\${CURL_CODE:-200}"
+    exit "\${CURL_EXIT:-0}"
+fi
+cat > "$stubs/curl.get-stdin"
+f="$stubs/responses/\$(printf '%s' "\$url" | tr -c 'A-Za-z0-9' _)"
+[ -f "\$f" ] || exit 22
+cat "\$f"
 EOT
+mkdir -p "$stubs/responses"
+# respond <url> <body> - what the curl stub answers a GET of <url> with.
+respond() { printf '%s' "$2" > "$stubs/responses/$(printf '%s' "$1" | tr -c 'A-Za-z0-9' _)"; }
+# no_responses - every GET fails, as with no Supervisor (the default).
+no_responses() { rm -f "$stubs/responses/"*; }
 chmod +x "$stubs/claude" "$stubs/curl"
 
 # register [claude.json] - run configure_ha_core_mcp from / with a fresh HOME
@@ -45,7 +64,7 @@ register() {
     home=$(new_tmpdir)
     [ -n "${1:-}" ] && printf '%s\n' "$1" > "$home/.claude.json"
     rm -f "$stubs/claude.log" "$stubs/claude.calls" "$stubs/curl.args" \
-        "$stubs/curl.stdin" "$stubs/stderr"
+        "$stubs/curl.stdin" "$stubs/curl.log" "$stubs/stderr"
     ( cd /; PATH="$stubs:$PATH"; HOME="$home"
       SUPERVISOR_TOKEN=${TOKEN-live-token}
       export CLAUDE_STATUS CURL_CODE CURL_EXIT
@@ -223,5 +242,143 @@ out=$(run_under_bashio '
 ' "$stubs" 2>&1)
 assert_contains "under bashio's errexit, curl failing to connect is still logged" "$out" "not reachable yet"
 assert_contains "and the probe returns" "$out" "probe returned"
+
+# ---------------------------------------------------------------------------
+# report_app_mcp_servers
+# ---------------------------------------------------------------------------
+printf '\n%s\n' "report_app_mcp_servers"
+
+SUP=http://supervisor
+ENTRIES_URL="$SUP/core/api/config/config_entries/entry?domain=mcp"
+# Three apps: two offer an MCP server, Samba does not. HA has added ESPHome's.
+apps_fixture() {
+    no_responses
+    respond "$SUP/addons" '{"result":"ok","data":{"addons":[{"slug":"5c53de3b_esphome"},{"slug":"core_samba"},{"slug":"d5369777_music_assistant"}]}}'
+    respond "$SUP/addons/5c53de3b_esphome/info" '{"result":"ok","data":{"slug":"5c53de3b_esphome","name":"ESPHome Device Builder","discovery":["esphome","mcp"]}}'
+    respond "$SUP/addons/core_samba/info" '{"result":"ok","data":{"slug":"core_samba","name":"Samba share","discovery":[]}}'
+    respond "$SUP/addons/d5369777_music_assistant/info" '{"result":"ok","data":{"slug":"d5369777_music_assistant","name":"Music Assistant","discovery":["music_assistant","mcp"]}}'
+    respond "$ENTRIES_URL" '[{"entry_id":"01JQ7Z3V9K2M4N6P8R0S1T3W5X","domain":"mcp","title":"ESPHome Device Builder","state":"loaded"}]'
+}
+
+# report <true|false> [claude.json] - run it with a fresh HOME; prints its log.
+report() {
+    local home
+    home=$(new_tmpdir)
+    [ -n "${2:-}" ] && printf '%s\n' "$2" > "$home/.claude.json"
+    rm -f "$stubs/curl.log"
+    ( PATH="$stubs:$PATH"; HOME="$home"; SUPERVISOR_TOKEN=live-token
+      report_app_mcp_servers "$1" ) 2>&1
+}
+fetched() { cat "$stubs/curl.log" 2>/dev/null; }
+
+apps_fixture
+out=$(report false); rc=$?
+assert_contains "off: one line names the apps that offer an MCP server" "$out" \
+    "Other apps offer MCP servers (ESPHome Device Builder, Music Assistant)"
+assert_contains "and the option that lets Claude use them" "$out" "enable_ha_core_mcp"
+assert_not_contains "and not an app without one" "$out" "Samba"
+assert_eq "it is one line" "1" "$(printf '%s\n' "$out" | grep -c .)"
+assert_not_contains "off, Core's config entries are not asked for" "$(fetched)" "config_entries"
+assert_eq "and it returns 0" "0" "$rc"
+
+apps_fixture
+out=$(report true)
+esphome=$(printf '%s\n' "$out" | grep '^INFO: ESPHome Device Builder')
+music=$(printf '%s\n' "$out" | grep '^INFO: Music Assistant')
+assert_contains "on: an app HA has added is reported connected" "$esphome" "connected in Home Assistant"
+assert_contains "with the command for a server of its own, named from its slug" "$esphome" \
+    "claude mcp add-json --scope user esphome '"
+assert_eq "whose entry is that tool set alone, through the /core proxy, with our headers helper" \
+    '{"headersHelper":"/opt/scripts/ha-core-mcp-headers.sh","type":"http","url":"http://supervisor/core/api/mcp/mcp-01JQ7Z3V9K2M4N6P8R0S1T3W5X"}' \
+    "$(printf '%s' "$esphome" | sed "s/.*esphome '//; s/'\$//" | jq -cS .)"
+assert_contains "an app HA has not added says where to add it" "$music" "Settings > Devices & services"
+assert_not_contains "and gives no command" "$music" "claude mcp"
+assert_eq "the hash in a slug is dropped and _ becomes -" "1" \
+    "$(respond "$ENTRIES_URL" '[{"entry_id":"X","title":"Music Assistant","state":"loaded"}]'
+       report true | grep -c "add-json --scope user music-assistant '")"
+assert_eq "no claude runs: it only reports" "no" "$([ -e "$stubs/claude.calls" ] && echo yes || echo no)"
+apps_fixture
+report true >/dev/null
+assert_not_contains "the token stays off curl's command line" "$(fetched)" "live-token"
+assert_eq "and goes in on stdin" "Authorization: Bearer live-token" "$(cat "$stubs/curl.get-stdin")"
+
+apps_fixture
+OWN='{"mcpServers":{"esphome-builder":{"type":"http","url":"http://homeassistant:8123/api/mcp/mcp-01JQ7Z3V9K2M4N6P8R0S1T3W5X","headers":{"Authorization":"Bearer x"}}}}'
+out=$(report true "$OWN" | grep '^INFO: ESPHome')
+assert_contains "a server of the user's for that tool set is named, whatever its host" "$out" \
+    "a server of its own, 'esphome-builder'"
+assert_not_contains "and no command is offered" "$out" "claude mcp"
+
+apps_fixture
+respond "$ENTRIES_URL" '[{"entry_id":"01M5","title":"ESPHome Device Builder","state":"setup_retry"}]'
+assert_contains "an entry HA has not loaded says so, with its state" \
+    "$(report true | grep '^INFO: ESPHome')" "not loaded (setup_retry)"
+
+apps_fixture
+respond "$ENTRIES_URL" '[{"entry_id":"OLD","title":"ESPHome Device Builder","state":"not_loaded"},{"entry_id":"NEW","title":"ESPHome Device Builder","state":"loaded"}]'
+assert_contains "of two entries for one app, the loaded one is used" \
+    "$(report true | grep '^INFO: ESPHome')" "mcp-NEW"
+
+apps_fixture
+rm -f "$stubs/responses/$(printf '%s' "$ENTRIES_URL" | tr -c 'A-Za-z0-9' _)"
+out=$(report true)
+assert_contains "with Core's entries out of reach, the apps are still named" "$out" \
+    "ESPHome Device Builder offers an MCP server"
+assert_not_contains "but not called un-added" "$out" "Settings > Devices"
+assert_not_contains "nor given a command" "$out" "claude mcp"
+
+apps_fixture
+out=$(report true "not json" | grep '^INFO: ESPHome')
+assert_contains "an unreadable ~/.claude.json still gets the command" "$out" "add-json --scope user esphome"
+
+no_responses
+respond "$SUP/addons" '{"result":"ok","data":{"addons":[{"slug":"core_samba"}]}}'
+respond "$SUP/addons/core_samba/info" '{"result":"ok","data":{"slug":"core_samba","name":"Samba share","discovery":[]}}'
+assert_eq "with no app offering one, nothing is logged" "" "$(report false)"
+assert_eq "on, too" "" "$(report true)"
+
+no_responses
+respond "$SUP/addons" '{"result":"ok","data":{"addons":[{"slug":"../core/api"},{"slug":"5c53de3b_esphome"}]}}'
+respond "$SUP/addons/5c53de3b_esphome/info" '{"result":"ok","data":{"slug":"5c53de3b_esphome","name":"ESPHome Device Builder","discovery":["mcp"]}}'
+report false >/dev/null
+assert_not_contains "a slug that is not [a-z0-9_] is never put in a URL" "$(fetched)" "../core"
+
+no_responses
+out=$(report true); rc=$?
+assert_eq "with no Supervisor answering, nothing is logged" "" "$out"
+assert_eq "and it returns 0" "0" "$rc"
+
+# Through configure_ha_core_mcp: on, off, and with no token.
+apps_fixture
+reset_config
+set_config enable_ha_core_mcp "true"
+register
+assert_contains "configure, on, reports the apps" "$(logs)" "ESPHome Device Builder offers an MCP server, connected"
+assert_eq "and still registers ha-core alone" "mcp add-json --scope user ha-core" "$(calls)"
+reset_config
+register
+assert_contains "configure, off, names them and the option" "$(logs)" "Other apps offer MCP servers"
+reset_config
+TOKEN="" register
+assert_not_contains "configure, off with no token, asks the Supervisor nothing" "$(fetched)" "/addons"
+reset_config
+set_config enable_ha_core_mcp "true"
+register "$THEIRS"
+assert_not_contains "a user's own ha-core: no report naming ha-core as the way in" "$(logs)" "offers an MCP server"
+no_responses
+
+# Under bashio's shell options, with every Supervisor call failing as real
+# curl does (exit 22): the background report must end quietly, not abort.
+# shellcheck disable=SC2016  # expanded by the inner shell
+out=$(run_under_bashio '
+    bashio::log.info() { printf "INFO: %s\n" "$*"; }
+    . "$REPO_ROOT/claude-terminal/scripts/setup-ha-core-mcp.sh"
+    PATH="$1:$PATH"
+    SUPERVISOR_TOKEN=live-token
+    report_app_mcp_servers true
+    echo "report returned"
+' "$stubs" 2>&1)
+assert_contains "under bashio's errexit, a Supervisor that does not answer ends the report quietly" \
+    "$out" "report returned"
 
 finish_suite
