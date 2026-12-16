@@ -267,8 +267,12 @@ report() {
     [ -n "${2:-}" ] && printf '%s\n' "$2" > "$home/.claude.json"
     rm -f "$stubs/curl.log"
     ( PATH="$stubs:$PATH"; HOME="$home"; SUPERVISOR_TOKEN=live-token
+      HA_CORE_MCP_PROJECT_DIR="$project_dir"
       report_app_mcp_servers "$1" ) 2>&1
 }
+# The folder whose .mcp.json is Claude's project scope; empty unless a case
+# writes one.
+project_dir=$(new_tmpdir)
 fetched() { cat "$stubs/curl.log" 2>/dev/null; }
 
 apps_fixture
@@ -286,12 +290,15 @@ out=$(report true)
 esphome=$(printf '%s\n' "$out" | grep '^INFO: ESPHome Device Builder')
 music=$(printf '%s\n' "$out" | grep '^INFO: Music Assistant')
 assert_contains "on: an app HA has added is reported connected" "$esphome" "connected in Home Assistant"
+assert_contains "and ha-core is offered only on condition: the app cannot see HA's selection" "$esphome" \
+    "through 'ha-core' if that serves its tool set"
 assert_contains "with the command for a server of its own, named from its slug" "$esphome" \
     "claude mcp add-json --scope user esphome '"
 assert_eq "whose entry is that tool set alone, through the /core proxy, with our headers helper" \
     '{"headersHelper":"/opt/scripts/ha-core-mcp-headers.sh","type":"http","url":"http://supervisor/core/api/mcp/mcp-01JQ7Z3V9K2M4N6P8R0S1T3W5X"}' \
     "$(printf '%s' "$esphome" | sed "s/.*esphome '//; s/'\$//" | jq -cS .)"
 assert_contains "an app HA has not added says where to add it" "$music" "Settings > Devices & services"
+assert_contains "and ha-core again only on condition" "$music" "if that serves its tool set"
 assert_not_contains "and gives no command" "$music" "claude mcp"
 assert_eq "the hash in a slug is dropped and _ becomes -" "1" \
     "$(respond "$ENTRIES_URL" '[{"entry_id":"X","title":"Music Assistant","state":"loaded"}]'
@@ -308,6 +315,30 @@ out=$(report true "$OWN" | grep '^INFO: ESPHome')
 assert_contains "a server of the user's for that tool set is named, whatever its host" "$out" \
     "a server of its own, 'esphome-builder'"
 assert_not_contains "and no command is offered" "$out" "claude mcp"
+assert_not_contains "a user-scope one needs no scope named" "$out" "(local"
+
+apps_fixture
+LOCAL='{"projects":{"/config":{"mcpServers":{"esphome-builder":{"type":"http","url":"http://homeassistant:8123/api/mcp/mcp-01JQ7Z3V9K2M4N6P8R0S1T3W5X"}}}}}'
+out=$(report true "$LOCAL" | grep '^INFO: ESPHome')
+assert_contains "one in a folder's local scope is found too" "$out" \
+    "a server of its own, 'esphome-builder' (local to /config)"
+assert_not_contains "and no command is offered for it" "$out" "claude mcp"
+
+apps_fixture
+printf '%s\n' '{"mcpServers":{"esphome":{"type":"http","url":"http://supervisor/core/api/mcp/mcp-01JQ7Z3V9K2M4N6P8R0S1T3W5X"}}}' \
+    > "$project_dir/.mcp.json"
+out=$(report true | grep '^INFO: ESPHome')
+assert_contains "so is one in the project scope's .mcp.json" "$out" \
+    "a server of its own, 'esphome' (in $project_dir/.mcp.json)"
+printf 'not json\n' > "$project_dir/.mcp.json"
+out=$(report true "$OWN" | grep '^INFO: ESPHome')
+assert_contains "an unreadable .mcp.json does not hide the other scopes" "$out" "'esphome-builder'"
+rm -f "$project_dir/.mcp.json"
+
+apps_fixture
+STDIO='{"projects":{"/config":{"mcpServers":{"local-tool":{"type":"stdio","command":"x"}}}}}'
+out=$(report true "$STDIO" | grep '^INFO: ESPHome')
+assert_contains "servers with no URL are passed over" "$out" "add-json --scope user esphome"
 
 apps_fixture
 respond "$ENTRIES_URL" '[{"entry_id":"01M5","title":"ESPHome Device Builder","state":"setup_retry"}]'
