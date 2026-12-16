@@ -424,7 +424,7 @@ The MCP (Model Context Protocol) server automatically connects to your Home Assi
 
 ha-mcp needs Home Assistant 2026.12.1 or newer, and the app asks for 2026.12.2, which fixes a security issue in 2026.12.1. The app declares that minimum, so Home Assistant holds back an update of this app until Core is new enough.
 
-The app runs ha-mcp as one background server, shared by every Claude session, listening only inside the app (`127.0.0.1:7682`). Its output appears in the app log with an `[ha-mcp]` prefix, and the app restarts it if it stops. Two of its lines at every start are expected here: `Disabled tools: ha_config_set_yaml` (ha-mcp leaves YAML editing off by default) and a warning that it `Could not announce this server to Home Assistant` (ha-mcp offers itself to Home Assistant's MCP integration only when it runs as its own app). If Claude shows the `home-assistant` server as failed (for example, a session started while the app was still booting), run `/mcp` in Claude and reconnect it.
+The app runs ha-mcp as one background server, shared by every Claude session, listening only inside the app (`127.0.0.1:7682`). Its output appears in the app log with an `[ha-mcp]` prefix, and the app restarts it if it stops. Two of its lines at every start are expected here: `Disabled tools: ha_config_set_yaml` (ha-mcp leaves YAML editing off by default) and a warning that it `Could not announce this server to Home Assistant` (ha-mcp offers itself to Home Assistant's MCP integration only when it runs as its own app). Claude knows it as `ha-mcp`, so its tools are named `mcp__ha-mcp__<tool>`. Up to version 3.7 the name was `home-assistant`: the app moves that registration to the new name by itself, and warns at start about any Claude settings file (`/data/home/.claude/settings.json`, or `settings.json` and `settings.local.json` in `/config/.claude`) whose rules or hooks still name `mcp__home-assistant`. Those no longer match until you rename them. If Claude shows the `ha-mcp` server as failed (for example, a session started while the app was still booting), run `/mcp` in Claude and reconnect it.
 
 ha-mcp's own settings page is turned off: in this app it would edit this app's configuration, not ha-mcp's. ha-mcp runs with the defaults of its own Home Assistant app (best-practice checks and automatic backups of what it changes on; read-only mode off). Its state lives in `/data/ha-mcp`, and its backups in `/data/ha_mcp_backups`; both are part of the app's Home Assistant backups.
 
@@ -452,7 +452,7 @@ If you already run ha-mcp somewhere else — the ha-mcp app, or your own install
 enable_ha_mcp: false
 ```
 
-Save and restart the app: on start it removes its own `home-assistant` registration. Then register yours in the terminal:
+Save and restart the app: on start it removes its own `ha-mcp` registration. Then register yours in the terminal:
 
 ```bash
 claude mcp add-json --scope user home-assistant '{"type":"http","url":"http://<hostname>:9583/<secret path>"}'
@@ -460,7 +460,7 @@ claude mcp add-json --scope user home-assistant '{"type":"http","url":"http://<h
 
 The ha-mcp app prints its full MCP Server URL in its log. Use the hostname shown on its **Info** tab (for example `b37de126-ha-mcp`): this app reaches it over Home Assistant's internal network. For a separate install, use an address this app can reach. Keep the URL private — its secret path is what lets a client in. `--scope user` makes every session load it, whatever folder it starts in, and the registration is kept in `/data/home` across restarts and updates.
 
-The app only ever removes `home-assistant` registrations it created itself. Once yours is registered in the user scope, the app keeps it even with `enable_ha_mcp` on: it does not start the bundled server, and logs a warning saying why. Setting `enable_ha_mcp: false` is the clean way, and silences that warning.
+The app only ever removes registrations it created itself. Once yours is registered in the user scope, as `home-assistant` (the name ha-mcp's own docs use) or `ha-mcp`, the app keeps it even with `enable_ha_mcp` on: it does not start the bundled server, and logs a warning saying why. Setting `enable_ha_mcp: false` is the clean way, and silences that warning.
 
 ### Home Assistant's Own MCP Server
 

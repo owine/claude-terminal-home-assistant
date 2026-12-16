@@ -24,6 +24,13 @@ HA_MCP_BIN="/opt/ha-mcp/.venv/bin/ha-mcp-web"
 HA_MCP_PORT=7682
 HA_MCP_URL="http://127.0.0.1:${HA_MCP_PORT}/mcp"
 
+# The name Claude knows the bundled server by, so its tools are
+# mcp__ha-mcp__<tool>. Up to 3.7 it was home-assistant, the name ha-mcp's own
+# docs give a user's server: this app's entry under the old name is moved to
+# the new one, and anything else under either name is the user's own ha-mcp.
+HA_MCP_NAME="ha-mcp"
+HA_MCP_OLD_NAME="home-assistant"
+
 # ha-mcp's settings and caches. ha-mcp detects an app container by its
 # SUPERVISOR_TOKEN and then writes them to the ROOT of /data, among this
 # app's own files; HA_MCP_CONFIG_DIR gives them a folder of their own.
@@ -177,16 +184,17 @@ start_ha_mcp_server() {
     fi
 }
 
-# The entries this app has ever registered as "home-assistant", as jq
+# The entries this app has ever registered, under either name, as jq
 # predicates over one entry (null when there is none). `ours`: today's loopback
 # URL and the stdio entry that ran the pre-installed binary. `ours_legacy` adds
 # the first versions' `uvx ha-mcp@latest`, which was registered with no --scope
 # and so only ever lived in /config's local scope, with this app's Supervisor
 # URL in its env; in the user scope a uvx entry can only be the user's own.
-# Anything else under that name is the user's own too - ha-mcp's app docs tell
-# users to register theirs as "home-assistant", in the local scope of the
+# Anything else under either name is the user's own too - ha-mcp's app docs
+# tell users to register theirs as "home-assistant", in the local scope of the
 # folder they ran claude in, /config by default - and this file never removes
-# it. $url is bound by ha_mcp_entry.
+# it. The local scope only ever held the old name. $url is bound by
+# ha_mcp_entry.
 # shellcheck disable=SC2016  # $url is jq's, not the shell's
 HA_MCP_OWN_ENTRY='def ours: type == "object" and (.url == $url
     or (.command | type == "string" and startswith("/opt/ha-mcp/")));
@@ -232,10 +240,20 @@ ha_mcp_entry() {
 # forever with no terminal ever coming up. These are local config file edits;
 # 30s is ample.
 unregister_ha_mcp() {
-    unregister_ha_mcp_local
-    if ha_mcp_entry ours '.mcpServers["home-assistant"]'; then
+    unregister_ha_mcp_old
+    if ha_mcp_entry ours ".mcpServers[\"${HA_MCP_NAME}\"]"; then
         bashio::log.info "Removing ha-mcp's user-scope registration"
-        timeout 30 claude mcp remove --scope user home-assistant >/dev/null 2>&1 || true
+        timeout 30 claude mcp remove --scope user "$HA_MCP_NAME" >/dev/null 2>&1 || true
+    fi
+}
+
+# unregister_ha_mcp_old - remove only this app's registrations from before
+# 3.8: under the old name in the user scope, and in /config's local scope.
+unregister_ha_mcp_old() {
+    unregister_ha_mcp_local
+    if ha_mcp_entry ours ".mcpServers[\"${HA_MCP_OLD_NAME}\"]"; then
+        bashio::log.info "Removing ha-mcp's registration under its old name, '${HA_MCP_OLD_NAME}'"
+        timeout 30 claude mcp remove --scope user "$HA_MCP_OLD_NAME" >/dev/null 2>&1 || true
     fi
 }
 
@@ -250,8 +268,25 @@ unregister_ha_mcp_local() {
     fi
 }
 
+# warn_old_ha_mcp_rules - warn about Claude settings that still name the
+# bundled server's old tools (mcp__home-assistant__<tool>): permission rules
+# and hook matchers for them stopped matching when it became ha-mcp, and a
+# lapsed deny or ask rule fails silently. Only called with the bundled server
+# in use and no server of the user's under the old name, so such a rule can
+# only have meant it. The files are left as they are: they are the user's.
+warn_old_ha_mcp_rules() {
+    local dir="${HA_MCP_LEGACY_DIR:-/config}" file
+    for file in "$HOME/.claude/settings.json" "$dir/.claude/settings.json" \
+        "$dir/.claude/settings.local.json"; do
+        if [ -f "$file" ] && grep -qF "mcp__${HA_MCP_OLD_NAME}" "$file" 2>/dev/null; then
+            bashio::log.warning "${file} names 'mcp__${HA_MCP_OLD_NAME}', the bundled ha-mcp's tools before 3.8: they are now 'mcp__${HA_MCP_NAME}__<tool>', so rules and hooks for the old name no longer match. Rename them there"
+        fi
+    done
+    return 0
+}
+
 configure_ha_mcp_server() {
-    local enable_ha_mcp
+    local enable_ha_mcp name
     enable_ha_mcp=$(bashio::config 'enable_ha_mcp' 'true')
 
     if [ "$enable_ha_mcp" != "true" ]; then
@@ -281,42 +316,47 @@ configure_ha_mcp_server() {
         return 0
     fi
 
-    # A user-scope "home-assistant" this app did not write is the user's own
-    # ha-mcp. It stays, and under a taken name the bundled server could not be
-    # registered, so it is not started either. This app's own old
-    # local-scope entry still goes.
-    if ha_mcp_entry foreign '.mcpServers["home-assistant"]'; then
-        bashio::log.warning "Claude already has a user-scope 'home-assistant' MCP server that this app did not register: keeping it, and not starting the bundled ha-mcp"
-        bashio::log.warning "To use the bundled one instead, run 'claude mcp remove --scope user home-assistant' and restart the app; to silence this, set enable_ha_mcp: false"
-        unregister_ha_mcp
-        return 0
-    fi
+    # A user-scope entry under either name that this app did not write is
+    # the user's own ha-mcp (ha-mcp's docs name it home-assistant). It stays,
+    # and the bundled server is not started beside it: Claude would get
+    # every tool twice. This app's own entries still go.
+    for name in "$HA_MCP_NAME" "$HA_MCP_OLD_NAME"; do
+        if ha_mcp_entry foreign ".mcpServers[\"${name}\"]"; then
+            bashio::log.warning "Claude already has a user-scope '${name}' MCP server that this app did not register: keeping it, and not starting the bundled ha-mcp"
+            bashio::log.warning "To use the bundled one instead, run 'claude mcp remove --scope user ${name}' and restart the app; to silence this, set enable_ha_mcp: false"
+            unregister_ha_mcp
+            return 0
+        fi
+    done
 
     start_ha_mcp_server
 
     # An entry that is already current stays as it is, so a routine boot
     # spends no claude call on it. Only an old local-scope entry still goes.
-    if ha_mcp_entry current '.mcpServers["home-assistant"]'; then
-        unregister_ha_mcp_local
-        bashio::log.info "ha-mcp is registered with Claude as 'home-assistant'"
+    if ha_mcp_entry current ".mcpServers[\"${HA_MCP_NAME}\"]"; then
+        unregister_ha_mcp_old
+        bashio::log.info "ha-mcp is registered with Claude as '${HA_MCP_NAME}'"
+        warn_old_ha_mcp_rules
         return 0
     fi
 
     bashio::log.info "Configuring Claude Code MCP server for Home Assistant..."
 
-    # claude mcp add will not replace an entry, so ours is removed first.
+    # claude mcp add will not replace an entry, so ours is removed first,
+    # under the old name too.
     unregister_ha_mcp
 
     # The entry is a loopback URL and nothing else: no token, no header, no
     # environment. The credential lives only in the server process (run_ha_mcp).
-    if timeout 30 claude mcp add --scope user --transport http home-assistant "$HA_MCP_URL"; then
+    if timeout 30 claude mcp add --scope user --transport http "$HA_MCP_NAME" "$HA_MCP_URL"; then
         bashio::log.info "ha-mcp configured successfully!"
         bashio::log.info "Claude Code now has access to Home Assistant via MCP"
         bashio::log.info "Available tools: entity control, automations, scripts, history, and more"
     else
         bashio::log.warning "Failed to configure ha-mcp - continuing without MCP integration"
-        bashio::log.warning "You can manually run: claude mcp add --scope user --transport http home-assistant ${HA_MCP_URL}"
+        bashio::log.warning "You can manually run: claude mcp add --scope user --transport http ${HA_MCP_NAME} ${HA_MCP_URL}"
     fi
+    warn_old_ha_mcp_rules
 }
 
 # Sourced by run.sh, which supplies supervise, wait_for_http and log_output_line

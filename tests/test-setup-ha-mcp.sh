@@ -40,11 +40,15 @@ fake_bin=$(new_tmpdir)/ha-mcp-web
 legacy_dir=$(cd "$(new_tmpdir)" && pwd -P)
 
 # register [claude.json] - run the setup from / (as run.sh's boot does) with a
-# fresh HOME and data dirs, seeded with <claude.json> as ~/.claude.json.
+# fresh HOME and data dirs, seeded with <claude.json> as ~/.claude.json and,
+# when SETTINGS is set, with it as ~/.claude/settings.json.
 register() {
     local home
     home=$(new_tmpdir)
     [ -n "${1:-}" ] && printf '%s\n' "$1" > "$home/.claude.json"
+    if [ -n "${SETTINGS:-}" ]; then
+        mkdir -p "$home/.claude" && printf '%s\n' "$SETTINGS" > "$home/.claude/settings.json"
+    fi
     rm -f "$stubs/claude.log" "$stubs/claude.calls" "$stubs/supervise.calls" "$stubs/wait.calls" "$stubs/stderr"
     ( cd /; PATH="$stubs:$PATH"; HOME="$home"; HA_MCP_BIN="$fake_bin"
       HA_MCP_DATA_DIR="$home/ha-mcp"; HA_MCP_LEGACY_DATA_DIR="$home"
@@ -62,7 +66,9 @@ printf '\n%s\n' "configure_ha_mcp_server"
 
 # Entries as ~/.claude.json holds them. The first three are this app's own,
 # one per kind it has ever written; the last is a user's own ha-mcp,
-# registered as ha-mcp's app docs say - under the same name.
+# registered as ha-mcp's app docs say, as home-assistant: this app's name for
+# it too until 3.8, now ha-mcp. user_entry and local_entry use the old name,
+# new_entry the new one.
 OURS_URL='{"type":"http","url":"http://127.0.0.1:7682/mcp"}'
 OURS_STDIO='{"type":"stdio","command":"/opt/ha-mcp/.venv/bin/ha-mcp","args":[],"env":{"HOMEASSISTANT_URL":"http://supervisor/core","HOMEASSISTANT_TOKEN":"live-token"}}'
 OURS_UVX='{"type":"stdio","command":"uvx","args":["ha-mcp@latest"],"env":{"HOMEASSISTANT_URL":"http://supervisor/core","HOMEASSISTANT_TOKEN":"live-token"}}'
@@ -70,6 +76,7 @@ THEIRS_UVX='{"type":"stdio","command":"uvx","args":["ha-mcp@latest"],"env":{"HOM
 THEIRS='{"type":"http","url":"http://b37de126-ha-mcp:9583/private_zctpwlX7ZkIAr7oqdfLPxw"}'
 user_entry() { printf '{"mcpServers":{"home-assistant":%s}}' "$1"; }
 local_entry() { printf '{"projects":{"%s":{"mcpServers":{"home-assistant":%s}}}}' "$legacy_dir" "$1"; }
+new_entry() { printf '{"mcpServers":{"ha-mcp":%s}}' "$1"; }
 
 reset_config
 register
@@ -79,6 +86,7 @@ assert_contains "over HTTP" "$added" "$(printf -- '--transport\nhttp')"
 assert_contains "at the loopback server's URL" "$added" "http://127.0.0.1:7682/mcp"
 assert_eq "with nothing registered, it is added in the user scope, so every session loads it" \
     "mcp add --scope user @/" "$(calls)"
+assert_contains "under the name ha-mcp" "$added" "$(printf -- 'http\nha-mcp\nhttp://127.0.0.1:7682/mcp')"
 
 # The entry is a URL and nothing else: the credential lives only in the
 # server process, never in ~/.claude.json (and so never in a backup).
@@ -95,22 +103,79 @@ assert_eq "and awaited on its health route before the terminal starts" \
 # An entry that is already current is left alone: a routine boot spends no
 # claude call on it, and the log does not call it an earlier one.
 reset_config
-register "$(user_entry "$OURS_URL")"
+register "$(new_entry "$OURS_URL")"
 assert_eq "its current entry is kept as it is, with no claude call" "" "$(calls)"
-assert_contains "and the log says it is registered" "$(logs)" "ha-mcp is registered with Claude as 'home-assistant'"
+assert_contains "and the log says it is registered" "$(logs)" "ha-mcp is registered with Claude as 'ha-mcp'"
 assert_not_contains "not that it is removing an earlier one" "$(logs)" "earlier"
 assert_eq "the server is still started" "ha-mcp run_ha_mcp" \
     "$(cat "$stubs/supervise.calls" 2>/dev/null)"
 
 reset_config
-register "{\"mcpServers\":{\"home-assistant\":$OURS_URL},\"projects\":{\"$legacy_dir\":{\"mcpServers\":{\"home-assistant\":$OURS_STDIO}}}}"
+register "{\"mcpServers\":{\"ha-mcp\":$OURS_URL},\"projects\":{\"$legacy_dir\":{\"mcpServers\":{\"home-assistant\":$OURS_STDIO}}}}"
 assert_eq "beside a current entry, its old local-scope entry still goes" \
     "$(printf 'mcp remove --scope local @%s' "$legacy_dir")" "$(calls)"
+
+# Up to 3.7 the bundled server was registered as home-assistant. Its entry
+# there moves to ha-mcp; a user's own under either name is kept (below).
+reset_config
+register "$(user_entry "$OURS_URL")"
+assert_eq "its entry under the old name is moved to the new one" \
+    "$(printf 'mcp remove --scope user @/\nmcp add --scope user @/')" "$(calls)"
+assert_contains "the old name is the one removed" "$(registered)" "$(printf 'remove\n--scope\nuser\nhome-assistant')"
+assert_contains "and the log says so" "$(logs)" "under its old name, 'home-assistant'"
+
+reset_config
+register "{\"mcpServers\":{\"ha-mcp\":$OURS_URL,\"home-assistant\":$OURS_URL}}"
+assert_eq "with both, as after a downgrade and upgrade, only the old one goes" \
+    "mcp remove --scope user @/" "$(calls)"
+assert_contains "and it is the old name" "$(registered)" "home-assistant"
+
+reset_config
+register "$(new_entry "$THEIRS")"
+assert_eq "a user's own server named ha-mcp is kept, and the bundled one not added" "" "$(calls)"
+assert_eq "nor started" "" "$(cat "$stubs/supervise.calls" 2>/dev/null)"
+assert_contains "and the log names it" "$(logs)" "user-scope 'ha-mcp' MCP server that this app did not register"
+
+reset_config
+register "{\"mcpServers\":{\"home-assistant\":$THEIRS,\"ha-mcp\":$OURS_URL}}"
+assert_eq "a user's own home-assistant beside this app's ha-mcp: theirs stays, ours goes, none starts" \
+    "mcp remove --scope user @/" "$(calls)"
+assert_contains "the removed one is the app's" "$(registered)" "$(printf 'remove\n--scope\nuser\nha-mcp')"
+assert_eq "and the bundled server is not started" "" "$(cat "$stubs/supervise.calls" 2>/dev/null)"
+
+# Rules and hooks written for the old tool names no longer match.
+RULES='{"permissions":{"deny":["mcp__home-assistant__ha_call_service"]}}'
+reset_config
+SETTINGS="$RULES" register "$(new_entry "$OURS_URL")"
+assert_contains "a user setting that names the old tools is warned about" "$(logs)" \
+    "names 'mcp__home-assistant'"
+assert_contains "with the new name to use" "$(logs)" "mcp__ha-mcp__<tool>"
+reset_config
+SETTINGS="$RULES" register "$(user_entry "$OURS_URL")"
+assert_contains "on the boot that moves the entry, too" "$(logs)" "names 'mcp__home-assistant'"
+reset_config
+SETTINGS='{"permissions":{"deny":["mcp__ha-mcp__ha_call_service"]}}' register "$(new_entry "$OURS_URL")"
+assert_not_contains "rules for the new name are not" "$(logs)" "names 'mcp__home-assistant'"
+reset_config
+SETTINGS="$RULES" register "$(user_entry "$THEIRS")"
+assert_not_contains "nor are old-name rules while a user's own home-assistant runs: they are its rules" \
+    "$(logs)" "names 'mcp__home-assistant'"
+reset_config
+set_config enable_ha_mcp "false"
+SETTINGS="$RULES" register
+assert_not_contains "nor with the bundled server off" "$(logs)" "names 'mcp__home-assistant'"
+reset_config
+mkdir -p "$legacy_dir/.claude"
+printf '%s\n' "$RULES" > "$legacy_dir/.claude/settings.local.json"
+register "$(new_entry "$OURS_URL")"
+assert_contains "/config's project settings are checked too" "$(logs)" \
+    "$legacy_dir/.claude/settings.local.json names 'mcp__home-assistant'"
+rm -rf "$legacy_dir/.claude"
 
 # `claude mcp add` will not replace an entry, so a stale one of its own is
 # removed first.
 reset_config
-register "$(user_entry "$OURS_STDIO")"
+register "$(new_entry "$OURS_STDIO")"
 assert_eq "its own stale user-scope entry is replaced" \
     "$(printf 'mcp remove --scope user @/\nmcp add --scope user @/')" "$(calls)"
 
