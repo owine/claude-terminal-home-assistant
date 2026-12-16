@@ -29,6 +29,15 @@
 # to the Supervisor socket, registered by URL alone as ha-mcp is. Only the
 # registration in configure_ha_core_mcp would change.
 #
+# Every boot it also names the apps that offer an MCP server (their manifest
+# lists `mcp` under discovery, which /addons/<slug>/info shows this app; the
+# discovery message itself stays Core-only). With the option on it says, from
+# Core's config entries for its MCP client, whether Home Assistant has added
+# each one, and for one it has, prints a registration of that tool set alone
+# (Core serves each at /api/mcp/<tool set id>, here mcp-<config entry id>)
+# that the user may add under a name of their own. The app never adds or
+# removes those entries.
+#
 # run.sh sources this file and calls configure_ha_core_mcp.
 
 set -e
@@ -37,6 +46,8 @@ HA_CORE_MCP_NAME="ha-core"
 # A test seam, like HA_MCP_DATA_DIR in setup-ha-mcp.sh.
 HA_CORE_MCP_URL="${HA_CORE_MCP_URL:-http://supervisor/core/api/mcp}"
 HA_CORE_MCP_HEADERS_HELPER="/opt/scripts/ha-core-mcp-headers.sh"
+# Supervisor's address, for report_app_mcp_servers. A test seam.
+HA_CORE_MCP_SUPERVISOR="${HA_CORE_MCP_SUPERVISOR:-http://supervisor}"
 
 # ha_core_mcp_entry <ours|foreign|current> - what ~/.claude.json holds under
 # ha-core. `ours`: an entry this app wrote, known by its headersHelper path,
@@ -103,6 +114,79 @@ probe_ha_core_mcp() {
     return 0
 }
 
+# supervisor_get <path> - GET a Supervisor path (Core's API under /core/api),
+# printing the body. The token goes to curl on stdin, as in probe_ha_core_mcp.
+# Fails on any error or HTTP status >= 400.
+supervisor_get() {
+    printf 'Authorization: Bearer %s\n' "${SUPERVISOR_TOKEN:-}" \
+        | curl -sf --max-time 5 -H @- "${HA_CORE_MCP_SUPERVISOR}$1"
+}
+
+# report_app_mcp_servers <true|false> - log the installed apps that offer an
+# MCP server, and with enable_ha_core_mcp on (true), how Claude can reach
+# each. Log only: never registers anything, never fails, runs in the
+# background. Every call is bounded, and a lookup that fails says less
+# rather than something wrong: with Core's config entries out of reach (Core
+# still starting after a host reboot) the apps are named with no advice.
+report_app_mcp_servers() {
+    local enabled=$1 slugs slug info apps='[]' entries servers lines line
+
+    slugs=$(supervisor_get /addons | jq -r '.data.addons[].slug') || return 0
+    for slug in $slugs; do
+        # Slugs are [a-z0-9_]; anything else is not put in a URL.
+        [[ "$slug" =~ ^[a-z0-9_]+$ ]] || continue
+        info=$(supervisor_get "/addons/${slug}/info") || continue
+        apps=$(jq -c --argjson apps "$apps" \
+            '$apps + [.data | select((.discovery // []) | index("mcp")) | {slug, name}]' \
+            <<<"$info") || continue
+    done
+    [ "$(jq length <<<"$apps")" -gt 0 ] || return 0
+
+    if [ "$enabled" != "true" ]; then
+        bashio::log.info "Other apps offer MCP servers ($(jq -r 'map(.name) | join(", ")' <<<"$apps")): enable_ha_core_mcp lets Claude use them through Home Assistant"
+        return 0
+    fi
+
+    entries=$(supervisor_get '/core/api/config/config_entries/entry?domain=mcp' \
+        | jq -c 'if type == "array" then . else error("not a list") end') || entries=''
+    servers=$(jq -c '.mcpServers | if type == "object" then . else {} end' \
+        "$HOME/.claude.json" 2>/dev/null) || servers='{}'
+
+    # One line per app. The entry Home Assistant made for an app is told by
+    # its title, which is the app's name. A server of the user's is told by
+    # its URL ending in that entry's tool set path, whatever its host.
+    # shellcheck disable=SC2016  # jq's variables
+    lines=$(jq -r --argjson entries "${entries:-null}" --argjson servers "$servers" \
+        --arg base "$HA_CORE_MCP_URL" --arg helper "$HA_CORE_MCP_HEADERS_HELPER" \
+        --arg core "$HA_CORE_MCP_NAME" '
+        .[] | . as $app
+        | ($app.name + " offers an MCP server") as $head
+        | if $entries == null then $head
+          else ([$entries[] | select(.title == $app.name)]
+                | (map(select(.state == "loaded")) + .) | first) as $entry
+          | if $entry == null then
+              $head + ": add it in Home Assistant under Settings > Devices & services, and Claude can reach it through \u0027" + $core + "\u0027"
+            elif $entry.state != "loaded" then
+              $head + ", added in Home Assistant but not loaded (" + ($entry.state | tostring) + ")"
+            else ("/mcp-" + $entry.entry_id) as $path
+              | ([$servers | to_entries[]
+                  | select((.value.url? // "") | type == "string" and endswith($path)) | .key] | first) as $own
+              | if $own != null then
+                  $head + ", connected in Home Assistant; Claude also has it as a server of its own, \u0027" + $own + "\u0027"
+                else
+                  ($app.slug | sub("^[0-9a-f]{8}_"; "") | gsub("_"; "-")) as $name
+                  | $head + ", connected in Home Assistant: Claude can reach it through \u0027" + $core
+                    + "\u0027, or as a server of its own with: claude mcp add-json --scope user " + $name + " \u0027"
+                    + ({type: "http", url: ($base + $path), headersHelper: $helper} | tojson) + "\u0027"
+                end
+            end
+          end' <<<"$apps") || return 0
+    while IFS= read -r line; do
+        [ -n "$line" ] && bashio::log.info "$line"
+    done <<<"$lines"
+    return 0
+}
+
 configure_ha_core_mcp() {
     local enabled json out
     enabled=$(bashio::config 'enable_ha_core_mcp' 'false')
@@ -110,6 +194,7 @@ configure_ha_core_mcp() {
     if [ "$enabled" != "true" ]; then
         bashio::log.info "Home Assistant Core's MCP server is not connected (enable_ha_core_mcp is off)"
         unregister_ha_core_mcp
+        [ -z "${SUPERVISOR_TOKEN:-}" ] || report_app_mcp_servers false &
         return 0
     fi
 
@@ -142,6 +227,7 @@ configure_ha_core_mcp() {
     fi
 
     probe_ha_core_mcp &
+    report_app_mcp_servers true &
     return 0
 }
 
