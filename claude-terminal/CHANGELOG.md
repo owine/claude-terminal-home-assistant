@@ -1,5 +1,32 @@
 # Changelog
 
+## [3.8.1](https://github.com/owine/claude-terminal-home-assistant/compare/v3.8.0...v3.8.1) (2026-12-16)
+
+> **Check more than settings for ha-mcp's old tool names.** 3.8.0 renamed the bundled server's tools from `mcp__home-assistant__<tool>` to `mcp__ha-mcp__<tool>`, but its start-up warning only checked settings files. 3.8.1 also warns about skills, agents, commands, rules, `CLAUDE.md` and Claude's memory that still name the old tools. Those don't fail loudly: Claude just stops finding the tools they point to. After updating, read the app log and rename what it lists.
+
+**2 bug fixes**
+
+### 🐛 Bug Fixes
+
+- warn about skills, agents, CLAUDE.md and memory that name ha-mcp's old tools ([#688](https://github.com/owine/claude-terminal-home-assistant/issues/688))
+- find the user's own server for an app's tool set in every scope ([#687](https://github.com/owine/claude-terminal-home-assistant/issues/687))
+
+<!-- bundled-versions -->
+### Bundled versions
+
+| Component | Version |
+|---|---|
+| Claude Code | 2.1.345 ¹ |
+| ha-mcp | 9.5.0 |
+| ttyd | 1.7.7 |
+| tmux | 3.7c |
+| Node.js | 24.24.0 |
+| GitHub CLI | 2.107.0 |
+| Home Assistant CLI | 6.1.1 |
+| uv | 0.13.15 |
+
+¹ Claude Code updates itself on a running install; this is the version the image starts with.
+
 ## [3.8.0](https://github.com/owine/claude-terminal-home-assistant/compare/v3.7.1...v3.8.0) (2026-12-16)
 
 > **The bundled ha-mcp server is now called `ha-mcp` in Claude.** Its tools are named `mcp__ha-mcp__<tool>` instead of `mcp__home-assistant__<tool>`. The app moves its registration by itself. If you wrote permission rules or hooks for the old names, rename them: the app log warns at start about any settings file that still uses them.
