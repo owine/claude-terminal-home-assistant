@@ -1,5 +1,38 @@
 # Changelog
 
+## [3.8.0](https://github.com/owine/claude-terminal-home-assistant/compare/v3.7.1...v3.8.0) (2026-12-16)
+
+> **The bundled ha-mcp server is now called `ha-mcp` in Claude.** Its tools are named `mcp__ha-mcp__<tool>` instead of `mcp__home-assistant__<tool>`. The app moves its registration by itself. If you wrote permission rules or hooks for the old names, rename them: the app log warns at start about any settings file that still uses them.
+
+**2 features · 3 dependency updates**
+
+### ✨ Features
+
+- register the bundled ha-mcp with Claude as ha-mcp ([#686](https://github.com/owine/claude-terminal-home-assistant/issues/686))
+- name the apps that offer MCP servers at startup ([#681](https://github.com/owine/claude-terminal-home-assistant/issues/681))
+
+### 📦 Dependencies
+
+- update dependency astral-sh/uv to v0.13.15 ([#684](https://github.com/owine/claude-terminal-home-assistant/issues/684))
+- update dependency claude-code to v2.1.345 ([#678](https://github.com/owine/claude-terminal-home-assistant/issues/678))
+- update dependency eslint to v10.17.0 ([#679](https://github.com/owine/claude-terminal-home-assistant/issues/679))
+
+<!-- bundled-versions -->
+### Bundled versions
+
+| Component | Version |
+|---|---|
+| Claude Code | 2.1.345 ¹ |
+| ha-mcp | 9.5.0 |
+| ttyd | 1.7.7 |
+| tmux | 3.7c |
+| Node.js | 24.24.0 |
+| GitHub CLI | 2.107.0 |
+| Home Assistant CLI | 6.1.1 |
+| uv | 0.13.15 |
+
+¹ Claude Code updates itself on a running install; this is the version the image starts with.
+
 ## [3.7.1](https://github.com/owine/claude-terminal-home-assistant/compare/v3.7.0...v3.7.1) (2026-12-14)
 
 **1 bug fix · 1 dependency update**
