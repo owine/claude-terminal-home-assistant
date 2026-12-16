@@ -211,8 +211,8 @@ mapping cannot be disabled without forking the app.
 | `secrets_yaml_access` | `none` | What Claude may do with `/config/secrets.yaml`: `none` (neither read nor edit), `read_only`, or `full`. See Protected Files below |
 | `storage_access` | `none` | The same for `/config/.storage` (login tokens, integration credentials, state Home Assistant rewrites while running) |
 | `database_access` | `none` | The same for the SQLite databases at the top of `/config`: `*.db` and their `-wal`/`-shm` files, such as the recorder's `home-assistant_v2.db` and ZHA's `zigbee.db` |
-| `enable_ha_mcp` | `true` | Run the bundled ha-mcp server and connect Claude to it (shown as "Bundled ha-mcp server") |
-| `enable_ha_core_mcp` | `false` | Connect Claude to Home Assistant's own MCP server, and through it to MCP servers other apps announced (shown as "Home Assistant Core's MCP server"). See Home Assistant's Own MCP Server below |
+| `enable_ha_mcp` | `true` | Run the bundled ha-mcp server and connect Claude to it as `ha-mcp` (shown as "Bundled ha-mcp server") |
+| `enable_ha_core_mcp` | `false` | Connect Claude to Home Assistant's own MCP server as `ha-core`, and through it to MCP servers other apps announced (shown as "Home Assistant Core's MCP server"). See Home Assistant's Own MCP Server below |
 | `working_directory` | `""` | Directory the terminal session starts in. Empty means `/config`, which is where it already started. A path that does not exist logs a warning and falls back to `/config` |
 | `claude_code_oauth_token` | `""` | Token from `claude setup-token`, for logging in without the browser OAuth flow. Masked in the UI and never logged. See Authentication below |
 | `proxy_token` | `""` | A secret your reverse proxy sends in the `X-Claude-Terminal-Token` header. With it set, every connection but Home Assistant ingress must carry it, whether port 7680 is published or not. Masked in the UI and never logged. See Locking the Port to Your Reverse Proxy below |

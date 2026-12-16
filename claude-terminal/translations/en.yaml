@@ -36,8 +36,8 @@ configuration:
   enable_ha_mcp:
     name: Bundled ha-mcp server
     description: >-
-      Connect Claude to Home Assistant through the bundled ha-mcp server, so
-      it can read states and call services.
+      Connect Claude, as the MCP server "ha-mcp", to Home Assistant through
+      the bundled ha-mcp server, so it can read states and call services.
   enable_ha_core_mcp:
     name: Home Assistant Core's MCP server
     description: >-
