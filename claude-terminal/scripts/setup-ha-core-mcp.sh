@@ -46,8 +46,10 @@ HA_CORE_MCP_NAME="ha-core"
 # A test seam, like HA_MCP_DATA_DIR in setup-ha-mcp.sh.
 HA_CORE_MCP_URL="${HA_CORE_MCP_URL:-http://supervisor/core/api/mcp}"
 HA_CORE_MCP_HEADERS_HELPER="/opt/scripts/ha-core-mcp-headers.sh"
-# Supervisor's address, for report_app_mcp_servers. A test seam.
+# Supervisor's address, and the folder whose .mcp.json report_app_mcp_servers
+# reads, Claude's project scope there. Test seams.
 HA_CORE_MCP_SUPERVISOR="${HA_CORE_MCP_SUPERVISOR:-http://supervisor}"
+HA_CORE_MCP_PROJECT_DIR="${HA_CORE_MCP_PROJECT_DIR:-/config}"
 
 # ha_core_mcp_entry <ours|foreign|current> - what ~/.claude.json holds under
 # ha-core. `ours`: an entry this app wrote, known by its headersHelper path,
@@ -149,12 +151,29 @@ report_app_mcp_servers() {
 
     entries=$(supervisor_get '/core/api/config/config_entries/entry?domain=mcp' \
         | jq -c 'if type == "array" then . else error("not a list") end') || entries=''
-    servers=$(jq -c '.mcpServers | if type == "object" then . else {} end' \
-        "$HOME/.claude.json" 2>/dev/null) || servers='{}'
+    # Every server the user has, in each scope Claude reads: user, local
+    # (~/.claude.json, per folder) and project (.mcp.json), as
+    # [{name, scope, url}]. An unreadable file adds none.
+    # shellcheck disable=SC2016  # jq's variables
+    servers=$( { jq -c '
+            def list(scope): objects | to_entries[]
+                | {name: .key, scope: scope, url: (.value.url? // null)};
+            [(.mcpServers | list("user")),
+             (.projects | objects | to_entries[] | .key as $dir
+                | .value.mcpServers | list("local to " + $dir))]' \
+            "$HOME/.claude.json" 2>/dev/null || echo '[]'
+        jq -c --arg file "${HA_CORE_MCP_PROJECT_DIR}/.mcp.json" '
+            [.mcpServers | objects | to_entries[]
+                | {name: .key, scope: ("in " + $file), url: (.value.url? // null)}]' \
+            "${HA_CORE_MCP_PROJECT_DIR}/.mcp.json" 2>/dev/null || echo '[]'
+        } | jq -sc 'add') || servers='[]'
 
     # One line per app. The entry Home Assistant made for an app is told by
     # its title, which is the app's name. A server of the user's is told by
-    # its URL ending in that entry's tool set path, whatever its host.
+    # its URL ending in that entry's tool set path, whatever its host and
+    # scope. Whether ha-core serves the app's tool set is up to the tool sets
+    # selected in Home Assistant, which its REST API does not show: the
+    # lines say "if", never that it does.
     # shellcheck disable=SC2016  # jq's variables
     lines=$(jq -r --argjson entries "${entries:-null}" --argjson servers "$servers" \
         --arg base "$HA_CORE_MCP_URL" --arg helper "$HA_CORE_MCP_HEADERS_HELPER" \
@@ -165,18 +184,18 @@ report_app_mcp_servers() {
           else ([$entries[] | select(.title == $app.name)]
                 | (map(select(.state == "loaded")) + .) | first) as $entry
           | if $entry == null then
-              $head + ": add it in Home Assistant under Settings > Devices & services, and Claude can reach it through \u0027" + $core + "\u0027"
+              $head + ": add it in Home Assistant under Settings > Devices & services; Claude then reaches it through \u0027" + $core + "\u0027 if that serves its tool set"
             elif $entry.state != "loaded" then
               $head + ", added in Home Assistant but not loaded (" + ($entry.state | tostring) + ")"
             else ("/mcp-" + $entry.entry_id) as $path
-              | ([$servers | to_entries[]
-                  | select((.value.url? // "") | type == "string" and endswith($path)) | .key] | first) as $own
+              | ([$servers[] | select(.url | type == "string" and endswith($path))] | first) as $own
               | if $own != null then
-                  $head + ", connected in Home Assistant; Claude also has it as a server of its own, \u0027" + $own + "\u0027"
+                  $head + ", connected in Home Assistant; Claude has it as a server of its own, \u0027" + $own.name + "\u0027"
+                    + (if $own.scope == "user" then "" else " (" + $own.scope + ")" end)
                 else
                   ($app.slug | sub("^[0-9a-f]{8}_"; "") | gsub("_"; "-")) as $name
-                  | $head + ", connected in Home Assistant: Claude can reach it through \u0027" + $core
-                    + "\u0027, or as a server of its own with: claude mcp add-json --scope user " + $name + " \u0027"
+                  | $head + ", connected in Home Assistant: Claude reaches it through \u0027" + $core
+                    + "\u0027 if that serves its tool set, or as a server of its own with: claude mcp add-json --scope user " + $name + " \u0027"
                     + ({type: "http", url: ($base + $path), headersHelper: $helper} | tojson) + "\u0027"
                 end
             end

@@ -480,7 +480,7 @@ Choose what Claude gets in the server's options (**Settings → System → AI**,
 
 Keep the selection to the sets you use. With **Expose all AI tools** on, every integration that adds a tool set reaches Claude as well, and some add many: Spook's set alone brings over 200 tools, among them ones that clear statistics, remove devices, uninstall apps and install updates.
 
-At every start the app log names the apps that offer an MCP server and whether Home Assistant has added each one. For an app it has added, the line ends with a command that gives that app's tools a server of their own in Claude, for example:
+At every start the app log names the apps that offer an MCP server and whether Home Assistant has added each one. For an app it has added, the line ends with a command that gives that app's tools a server of their own in Claude, unless you already have one for them (in any scope: the line then names it), for example:
 
 ```bash
 claude mcp add-json --scope user esphome '{"type":"http","url":"http://supervisor/core/api/mcp/mcp-01JQ7Z3V9K2M4N6P8R0S1T3W5X","headersHelper":"/opt/scripts/ha-core-mcp-headers.sh"}'
