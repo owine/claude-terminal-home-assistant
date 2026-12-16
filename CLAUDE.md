@@ -39,7 +39,9 @@ curl -X GET http://localhost:7680/
 
 # Shell unit tests for the startup scripts (run.sh, health-check.sh). No deps,
 # no container: each suite sources the script with bashio stubbed and points it
-# at a fixture tree. Runs in CI as the "Unit tests" job. See tests/README.md.
+# at a fixture tree. Runs in CI as the "Unit tests" job, and again inside the
+# built image, whose grep/find/sed are BusyBox's: a GNU-only flag (3.8.1's
+# grep --include) passes on the runner and fails there. See tests/README.md.
 tests/run-tests.sh
 tests/run-tests.sh health     # filter by filename
 
