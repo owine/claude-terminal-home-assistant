@@ -268,20 +268,46 @@ unregister_ha_mcp_local() {
     fi
 }
 
-# warn_old_ha_mcp_rules - warn about Claude settings that still name the
-# bundled server's old tools (mcp__home-assistant__<tool>): permission rules
-# and hook matchers for them stopped matching when it became ha-mcp, and a
-# lapsed deny or ask rule fails silently. Only called with the bundled server
-# in use and no server of the user's under the old name, so such a rule can
-# only have meant it. The files are left as they are: they are the user's.
-warn_old_ha_mcp_rules() {
-    local dir="${HA_MCP_LEGACY_DIR:-/config}" file
-    for file in "$HOME/.claude/settings.json" "$dir/.claude/settings.json" \
-        "$dir/.claude/settings.local.json"; do
-        if [ -f "$file" ] && grep -qF "mcp__${HA_MCP_OLD_NAME}" "$file" 2>/dev/null; then
-            bashio::log.warning "${file} names 'mcp__${HA_MCP_OLD_NAME}', the bundled ha-mcp's tools before 3.8: they are now 'mcp__${HA_MCP_NAME}__<tool>', so rules and hooks for the old name no longer match. Rename them there"
-        fi
+# warn_old_ha_mcp_names - warn about Claude files that still name the bundled
+# server's old tools (mcp__home-assistant__<tool>). Some stop working without
+# a sound: permission rules, hook matchers, and the tool lists of agents
+# (tools:) and of skills and commands (allowed-tools:). Others point Claude
+# at tools that are gone: CLAUDE.md, skills, rules, auto-memory. Only called
+# with the bundled server in use and no server of the user's under the old
+# name, so such a name can only have meant it. The files are left as they
+# are: they are the user's.
+#
+# Read: settings, CLAUDE.md and the skills/agents/commands/rules folders, in
+# ~/.claude and in /config (the folder claude runs in by default, and where a
+# project's .claude lives), plus auto-memory (~/.claude/projects/*/memory).
+# Not transcripts or caches: those record old tool calls as history, and
+# only *.md and *.json are read. Up to five files are named; past that, a
+# count, so a large memory cannot flood the log.
+HA_MCP_OLD_NAME_SHOWN=5
+warn_old_ha_mcp_names() {
+    local dir="${HA_MCP_LEGACY_DIR:-/config}" base found=() file count=0
+    local paths=()
+    for base in "$HOME/.claude" "$dir/.claude"; do
+        paths+=("$base/settings.json" "$base/settings.local.json" "$base/CLAUDE.md"
+            "$base/skills" "$base/agents" "$base/commands" "$base/rules")
     done
+    paths+=("$dir/CLAUDE.md" "$dir/CLAUDE.local.md" "$HOME/.claude/projects/"*/memory)
+    for file in "${paths[@]}"; do
+        [ -e "$file" ] || continue
+        while IFS= read -r file; do
+            [ -n "$file" ] && found+=("$file")
+        done < <(grep -rlF --include='*.md' --include='*.json' \
+            "mcp__${HA_MCP_OLD_NAME}" "$file" 2>/dev/null || true)
+    done
+    [ "${#found[@]}" -gt 0 ] || return 0
+    for file in "${found[@]}"; do
+        count=$((count + 1))
+        [ "$count" -le "$HA_MCP_OLD_NAME_SHOWN" ] || continue
+        bashio::log.warning "${file} names 'mcp__${HA_MCP_OLD_NAME}', the bundled ha-mcp's tools before 3.8: they are now 'mcp__${HA_MCP_NAME}__<tool>'. Rules, hooks and tool lists naming the old ones no longer match, and instructions point at tools that are gone. Rename them there"
+    done
+    if [ "$count" -gt "$HA_MCP_OLD_NAME_SHOWN" ]; then
+        bashio::log.warning "...and $((count - HA_MCP_OLD_NAME_SHOWN)) more files name 'mcp__${HA_MCP_OLD_NAME}'; grep -rl --include='*.md' --include='*.json' mcp__${HA_MCP_OLD_NAME} ~/.claude ${dir} lists them"
+    fi
     return 0
 }
 
@@ -336,7 +362,7 @@ configure_ha_mcp_server() {
     if ha_mcp_entry current ".mcpServers[\"${HA_MCP_NAME}\"]"; then
         unregister_ha_mcp_old
         bashio::log.info "ha-mcp is registered with Claude as '${HA_MCP_NAME}'"
-        warn_old_ha_mcp_rules
+        warn_old_ha_mcp_names
         return 0
     fi
 
@@ -356,7 +382,7 @@ configure_ha_mcp_server() {
         bashio::log.warning "Failed to configure ha-mcp - continuing without MCP integration"
         bashio::log.warning "You can manually run: claude mcp add --scope user --transport http ${HA_MCP_NAME} ${HA_MCP_URL}"
     fi
-    warn_old_ha_mcp_rules
+    warn_old_ha_mcp_names
 }
 
 # Sourced by run.sh, which supplies supervise, wait_for_http and log_output_line
