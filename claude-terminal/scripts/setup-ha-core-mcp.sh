@@ -53,7 +53,7 @@ HA_CORE_MCP_SUPERVISOR="${HA_CORE_MCP_SUPERVISOR:-http://supervisor}"
 # ha-core. `ours`: an entry this app wrote, known by its headersHelper path,
 # which nothing else would name. `foreign`: anything else there - a user's own
 # server under the same name, which this file never removes or replaces (as
-# setup-ha-mcp.sh does for home-assistant). `current`: ours exactly as it
+# setup-ha-mcp.sh does for ha-mcp's names). `current`: ours exactly as it
 # would be registered now, so a boot has nothing to change. An absent or
 # unparsable file holds none of them.
 ha_core_mcp_entry() {
