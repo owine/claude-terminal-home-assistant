@@ -172,6 +172,39 @@ assert_contains "/config's project settings are checked too" "$(logs)" \
     "$legacy_dir/.claude/settings.local.json names 'mcp__home-assistant'"
 rm -rf "$legacy_dir/.claude"
 
+# Beyond settings: anything that can name a tool. register gets a fresh HOME
+# each time, so these seed ~/.claude through EXTRA, a command run in it.
+OLD_TOOL="mcp__home-assistant__ha_search_entities"
+seed_and_register() {
+    local home
+    home=$(new_tmpdir)
+    printf '%s\n' "$(new_entry "$OURS_URL")" > "$home/.claude.json"
+    ( cd "$home" && eval "$1" )
+    rm -f "$stubs/claude.log" "$stubs/claude.calls" "$stubs/supervise.calls" "$stubs/wait.calls" "$stubs/stderr"
+    ( cd /; PATH="$stubs:$PATH"; HOME="$home"; HA_MCP_BIN="$fake_bin"
+      HA_MCP_DATA_DIR="$home/ha-mcp"; HA_MCP_LEGACY_DATA_DIR="$home"
+      SUPERVISOR_TOKEN=live-token HA_MCP_LEGACY_DIR="$legacy_dir"
+      configure_ha_mcp_server ) 2>"$stubs/stderr"
+}
+reset_config
+seed_and_register "mkdir -p .claude/skills/lights && printf -- '---\nallowed-tools: $OLD_TOOL\n---\n' > .claude/skills/lights/SKILL.md"
+assert_contains "a skill naming an old tool is warned about" "$(logs)" ".claude/skills/lights/SKILL.md names 'mcp__home-assistant'"
+seed_and_register "mkdir -p .claude/agents && printf -- '---\ntools: $OLD_TOOL\n---\n' > .claude/agents/ha.md"
+assert_contains "so is an agent" "$(logs)" ".claude/agents/ha.md names"
+seed_and_register "mkdir -p .claude/projects/-config/memory && echo 'use $OLD_TOOL' > .claude/projects/-config/memory/ha.md"
+assert_contains "and auto-memory" "$(logs)" "memory/ha.md names"
+seed_and_register "mkdir -p .claude/projects/-config && echo '{\"tool\":\"$OLD_TOOL\"}' > .claude/projects/-config/abc.jsonl"
+assert_not_contains "a transcript is history, not instructions: not warned about" "$(logs)" "names 'mcp__home-assistant'"
+printf 'Prefer %s\n' "$OLD_TOOL" > "$legacy_dir/CLAUDE.md"
+seed_and_register ":"
+assert_contains "/config's CLAUDE.md is read" "$(logs)" "$legacy_dir/CLAUDE.md names"
+rm -f "$legacy_dir/CLAUDE.md"
+seed_and_register "mkdir -p .claude/skills && for i in 1 2 3 4 5 6 7; do echo '$OLD_TOOL' > .claude/skills/s\$i.md; done"
+assert_eq "past five files, the rest are counted, not listed" "5" "$(logs | grep -c "names 'mcp__home-assistant'")"
+assert_contains "in one line" "$(logs)" "...and 2 more files"
+seed_and_register "mkdir -p .claude/skills && echo 'mcp__ha-mcp__ha_search_entities' > .claude/skills/new.md"
+assert_not_contains "the new names are not warned about" "$(logs)" "names 'mcp__home-assistant'"
+
 # `claude mcp add` will not replace an entry, so a stale one of its own is
 # removed first.
 reset_config
