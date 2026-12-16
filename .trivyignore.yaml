@@ -16,14 +16,45 @@
 # CI log - the log is a snapshot against the Trivy DB of that day and goes stale.
 # See the repo notes for the extract-and-scan method.
 
-# No entries are needed today: gh 2.105.0 and ha-cli 6.0.0 both scan clean
-# (re-checked 2026-11-23), and usr/bin/tempio needs none because the Dockerfile
-# deletes it (nothing runs it). A new entry is scoped to its binary:
-#
-#   - id: CVE-YYYY-NNNNN
-#     paths:
-#       - "usr/bin/<binary>"
-vulnerabilities: []
+# A new entry is scoped to its binary, and expires: past `expired_at` it stops
+# applying and the scan fails again, so a forgotten entry cannot hide a CVE.
+# usr/bin/tempio needs none because the Dockerfile deletes it (nothing runs it).
+vulnerabilities:
+  # usr/bin/gh 2.107.0: built with go1.27.5 (fixed) but bundles
+  # golang.org/x/net v0.63.0; fixed in x/net 0.64.0 (2026-12 Go security
+  # release). Prune when a gh release ships x/net >= 0.64.0 and Renovate bumps
+  # GH_CLI_VERSION to it: `go version -m usr/bin/gh | grep x/net`.
+  - id: CVE-2026-97044
+    paths:
+      - "usr/bin/gh"
+    expired_at: 2027-03-01
+  - id: CVE-2026-97047
+    paths:
+      - "usr/bin/gh"
+    expired_at: 2027-03-01
+  # usr/bin/ha 6.1.1: built with go1.26.11; the stdlib fixes are in go1.26.12
+  # and go1.27.5. Prune when an ha-cli release is built with one of those and
+  # Renovate bumps HA_CLI_VERSION to it: `go version -m usr/bin/ha | head -1`.
+  - id: CVE-2026-97044
+    paths:
+      - "usr/bin/ha"
+    expired_at: 2027-03-01
+  - id: CVE-2026-97047
+    paths:
+      - "usr/bin/ha"
+    expired_at: 2027-03-01
+  - id: CVE-2026-97048
+    paths:
+      - "usr/bin/ha"
+    expired_at: 2027-03-01
+  - id: CVE-2026-97049
+    paths:
+      - "usr/bin/ha"
+    expired_at: 2027-03-01
+  - id: CVE-2026-97053
+    paths:
+      - "usr/bin/ha"
+    expired_at: 2027-03-01
 
 # Misconfiguration (IaC) findings. Unlike the CVEs above, these are deliberate
 # design choices and not waiting on an upstream fix, so there is nothing to prune.
