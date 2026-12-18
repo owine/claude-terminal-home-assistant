@@ -229,6 +229,15 @@ homeassistant_api: true
 # Lets the terminal talk to the host Docker daemon when the user disables
 # Protection Mode AND sets enable_docker: true. See DOCS.md "Docker Access".
 docker_api: true
+# NET_RAW lets the terminal open raw sockets: tcpdump, nmap SYN scans, arping.
+#   Supervisor 2026.12.0 (supervisor#7402) removes it from every app that does
+#   not ask for it, on new installations only; upgraded ones keep it. Asking
+#   here makes both behave alike. ping needs no capability: it uses ICMP
+#   datagram sockets. MKNOD, AUDIT_WRITE and SETFCAP, removed at the same time,
+#   are not requested: startup and apk installs work without them. It costs no
+#   security rating: docker_api already sets that to the minimum, 1.
+privileged:
+  - NET_RAW
 
 # Service startup configuration
 startup: services
