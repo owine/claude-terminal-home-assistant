@@ -59,7 +59,7 @@ RUN echo "apk refresh: ${APK_REFRESH:-none}" \
 # Install Claude Code CLI with version pinning and integrity checking
 # Downloads specific version with SHA256 verification from manifest
 # renovate: datasource=custom.claude-code
-ARG CLAUDE_VERSION=2.1.345
+ARG CLAUDE_VERSION=2.1.352
 # Pipes without pipefail: a failed stage leaves EXPECTED_SHA empty, which the
 # [ -z ] guard rejects; an empty ACTUAL_SHA then fails the != comparison.
 # hadolint ignore=DL4006
