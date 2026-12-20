@@ -13,6 +13,8 @@ All linting runs automatically on every pull request, and on pushes to `main` th
 - **ESLint** - Wrapper JS (`server.js`, `public/sw.js`) via `setup-node` + `npm run lint`
 - **Ruff** - Python (`tools/`) via the `astral-sh/ruff-action` (version pinned, Renovate-managed)
 
+`.github/workflows/zizmor.yml` runs **zizmor** (GitHub Actions security lint) on every pull request and push to `main`, and fails on any finding at medium severity or above. It is a copy of the fleet's canonical workflow; see owine/renovate-config's README (zizmor) for how to ignore a finding.
+
 **Note:** shellcheck and yamllint use the pre-installed versions on GitHub Actions runners, reducing external dependencies and improving CI speed.
 
 ## Local Development
@@ -44,6 +46,10 @@ yamllint -c .yamllint.yml claude-terminal/config.yaml \
 # GitHub Actions
 npx @kjanat/actionlint@1.17.1   # same version as lint.yml; not brew's actionlint (stale 1.7.12, rejects ubuntu-26.04)
 
+# GitHub Actions security (zizmor). <version> is the CLI the pinned zizmor-action
+# runs: the first line of the zizmor step's CI log names it
+GH_TOKEN=$(gh auth token) uvx zizmor@<version> --min-severity medium .
+
 # Wrapper JS (ESLint)
 (cd claude-terminal/wrapper && npm ci && npm run lint)
 
@@ -58,6 +64,7 @@ ruff check
 - `.yamllint.yml` - YAML formatting rules (120 char lines, 2-space indent)
 - `claude-terminal/wrapper/eslint.config.js` - ESLint flat config (Node + browser/service-worker)
 - `ruff.toml` - Ruff config for repo Python (`tools/`)
+- `.github/zizmor.yml` - zizmor file-level ignores (only where an inline `# zizmor: ignore[...]` can't go)
 
 ## Severity Levels
 

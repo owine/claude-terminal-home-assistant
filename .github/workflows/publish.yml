@@ -133,12 +133,18 @@ jobs:
       name: release
       deployment: false
     steps:
+      # Without a permission-* input the token gets every permission the
+      # app's installation has. The step below only reads this repo (ref,
+      # compare, contents, releases) and commits two non-workflow files to
+      # main, so contents: write is all it needs. A change that commits under
+      # .github/workflows/ would also need permission-workflows: write.
       - name: Generate GitHub App token
         id: app-token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ secrets.RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
 
       - name: Bump config.yaml version and CHANGELOG.md on main
         env:

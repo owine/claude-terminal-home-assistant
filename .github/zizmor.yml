@@ -1,0 +1,8 @@
+rules:
+  ref-version-mismatch:
+    ignore:
+      # Digest-pinned to owine/renovate-config's `main`, which moves daily;
+      # Renovate bumps the digest (owine/renovate-config README, apk
+      # architecture lag). An inline ignore would break that bump: Renovate
+      # reads the `uses:` line's trailing `# main` as the ref it tracks.
+      - apk-arch-rerun.yml
