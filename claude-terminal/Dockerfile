@@ -33,7 +33,7 @@ RUN echo "apk refresh: ${APK_REFRESH:-none}" \
     curl=8.23.0-r0 \
     git=2.54.1-r0 \
     jq=1.8.2-r0 \
-    nano=9.3-r0 \
+    nano=9.4-r0 \
     nodejs=24.24.0-r0 \
     npm=11.12.1-r0 \
     py3-aiohttp=3.13.5-r0 \
@@ -45,7 +45,7 @@ RUN echo "apk refresh: ${APK_REFRESH:-none}" \
     tmux=3.7c-r0 \
     tree=2.3.2-r0 \
     ttyd=1.7.7-r0 \
-    vim=9.2.1352-r0 \
+    vim=9.2.1547-r0 \
     wget=1.25.0-r3 \
     yq-go=4.53.3-r2 \
     && rm -f /usr/bin/tempio
