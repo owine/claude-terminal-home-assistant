@@ -20,26 +20,10 @@
 # applying and the scan fails again, so a forgotten entry cannot hide a CVE.
 # usr/bin/tempio needs none because the Dockerfile deletes it (nothing runs it).
 vulnerabilities:
-  # usr/bin/gh 2.107.0: built with go1.27.5 (fixed) but bundles
-  # golang.org/x/net v0.63.0; fixed in x/net 0.64.0 (2026-12 Go security
-  # release). Prune when a gh release ships x/net >= 0.64.0 and Renovate bumps
-  # GH_CLI_VERSION to it: `go version -m usr/bin/gh | grep x/net`.
-  - id: CVE-2026-97044
-    paths:
-      - "usr/bin/gh"
-    expired_at: 2027-03-01
-  - id: CVE-2026-97047
-    paths:
-      - "usr/bin/gh"
-    expired_at: 2027-03-01
   # usr/bin/ha 6.1.1: built with go1.26.11; the stdlib fixes are in go1.26.12
   # and go1.27.5. Prune when an ha-cli release is built with one of those and
   # Renovate bumps HA_CLI_VERSION to it: `go version -m usr/bin/ha | head -1`.
   - id: CVE-2026-97044
-    paths:
-      - "usr/bin/ha"
-    expired_at: 2027-03-01
-  - id: CVE-2026-97047
     paths:
       - "usr/bin/ha"
     expired_at: 2027-03-01
