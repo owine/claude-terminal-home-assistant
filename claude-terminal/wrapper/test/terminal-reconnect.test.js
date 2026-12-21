@@ -17,12 +17,22 @@ function test(name, fn) { tests.push([name, fn]); }
 
 // A frame whose xterm element holds ttyd's overlay, a manual clock, a
 // MutationObserver that fires on demand and a scripted /health.
-function makeSetup(healthResults) {
+//
+// `env` varies the browser around it: `defaultLog` installs without a log
+// option, as index.html does; `console` is the window's console (none if
+// absent); `noObserver` leaves MutationObserver out.
+function makeSetup(healthResults, env = {}) {
     const results = (healthResults || []).slice();
     const overlay = { textContent: '' };
     const xterm = { children: [] };
     let frameDoc;
     let hasTerminal = true;
+    // A browser error page from another origin: browsers answer null for its
+    // contentDocument and throw on its location.reload().
+    let crossOrigin = false;
+    // A contentDocument getter that throws, which frameDoc() guards against
+    let docThrows = false;
+    let src = 'terminal/';
     function newDoc() {
         return {
             body: {},
@@ -33,10 +43,22 @@ function makeSetup(healthResults) {
 
     const frameListeners = {};
     const iframe = {
-        src: 'terminal/',
+        srcAssignments: 0,
+        get src() { return src; },
+        set src(value) { src = value; iframe.srcAssignments++; },
         reloads: 0,
-        get contentDocument() { return frameDoc; },
-        contentWindow: { location: { reload() { iframe.reloads++; } } },
+        get contentDocument() {
+            if (docThrows) throw new Error('SecurityError: blocked a frame');
+            return crossOrigin ? null : frameDoc;
+        },
+        contentWindow: {
+            location: {
+                reload() {
+                    if (crossOrigin) throw new Error('SecurityError: cross-origin frame');
+                    iframe.reloads++;
+                }
+            }
+        },
         addEventListener(type, fn) { (frameListeners[type] = frameListeners[type] || []).push(fn); }
     };
 
@@ -52,6 +74,8 @@ function makeSetup(healthResults) {
         },
         addEventListener(type, fn) { (winListeners[type] = winListeners[type] || []).push(fn); }
     };
+    if (env.noObserver) delete win.MutationObserver;
+    if (env.console) win.console = env.console;
     const doc = {
         hidden: false,
         addEventListener(type, fn) { (docListeners[type] = docListeners[type] || []).push(fn); }
@@ -66,7 +90,7 @@ function makeSetup(healthResults) {
         document: doc,
         setTimeout(fn, ms) { const id = nextId++; timers.push({ id, fn, ms }); return id; },
         clearTimeout(id) { timers = timers.filter(t => t.id !== id); },
-        log() {},
+        log: env.defaultLog ? undefined : () => {},
         now: () => clockMs,
         fetch(url, init) {
             fetches.push({ url, init });
@@ -97,7 +121,29 @@ function makeSetup(healthResults) {
         emitDoc(type) { (docListeners[type] || []).forEach(fn => fn()); },
         frameLoad(terminal = true) {
             hasTerminal = terminal;
+            crossOrigin = false;
+            docThrows = false;
             frameDoc = newDoc();
+            (frameListeners.load || []).forEach(fn => fn());
+        },
+        // The frame lands on a browser error page from another origin
+        frameLoadCrossOrigin() {
+            crossOrigin = true;
+            (frameListeners.load || []).forEach(fn => fn());
+        },
+        // The frame's contentDocument throws when read
+        frameLoadUnreadable() {
+            docThrows = true;
+            (frameListeners.load || []).forEach(fn => fn());
+        },
+        // The frame loads a document that throws when queried
+        frameLoadThrowing() {
+            crossOrigin = false;
+            docThrows = false;
+            frameDoc = {
+                body: {},
+                querySelector() { throw new Error('document is being torn down'); }
+            };
             (frameListeners.load || []).forEach(fn => fn());
         },
         observers,
@@ -444,6 +490,179 @@ test('the reloaded document itself (same document object) never counts as recove
     await s.fire();
     s.setStuck(null);
     assert.strictEqual(s.api.recovering(), true);
+});
+
+// --- the browser around it: install()'s defaults and hostile frames ---
+
+test('without a log option, messages go to the window\'s console, prefixed', async () => {
+    // index.html installs with no options, so this is the logger in use
+    const lines = [];
+    const s = makeSetup([{ ok: false, status: 502 }],
+        { defaultLog: true, console: { info: msg => lines.push(msg) } });
+    s.setStuck(STUCK);
+    await s.fire();
+    assert.deepStrictEqual(lines, [
+        '[terminal-reconnect] health answered 502',
+        '[terminal-reconnect] retrying in 2 s'
+    ]);
+});
+
+test('without a log option or a console, recovery runs silently', async () => {
+    const s = makeSetup([{ ok: false, status: 502 }, { ok: true }], { defaultLog: true });
+    s.setStuck(STUCK);
+    assert.strictEqual(await s.fire(), 1000);
+    assert.strictEqual(s.timers[0].ms, 2000, 'the failure still backs off');
+    await s.fire();
+    assert.strictEqual(s.iframe.reloads, 1);
+});
+
+test('a frame whose contentDocument throws is not stuck: nothing is scheduled', () => {
+    const s = makeSetup();
+    s.frameLoadUnreadable();
+    assert.strictEqual(s.api.recovering(), false);
+    assert.strictEqual(s.timers.length, 0);
+    assert.strictEqual(s.fetches.length, 0);
+});
+
+// A reload can land on the browser's own error page, from another origin:
+// its contentDocument is null and its location.reload() throws.
+test('a reload that lands on a cross-origin error page keeps recovering, and navigates it by src', async () => {
+    const s = makeSetup([{ ok: true }, { ok: true }]);
+    s.setStuck(STUCK);
+    await s.fire();
+    assert.strictEqual(s.iframe.reloads, 1);
+    s.setStuck(null);                      // the stuck document is gone
+    s.frameLoadCrossOrigin();
+    assert.strictEqual(s.api.recovering(), true, 'an unreadable page is not a recovered terminal');
+    assert.strictEqual(s.timers.length, 1, 'the reload watchdog is still armed');
+    assert.strictEqual(await s.fire(), 10000);
+    assert.strictEqual(s.iframe.reloads, 1, 'location.reload() was refused');
+    assert.strictEqual(s.iframe.srcAssignments, 1, 'so the frame was navigated by src');
+    assert.strictEqual(s.iframe.src, 'terminal/', 'to the same address');
+    s.frameLoad();                         // ttyd's page again
+    assert.strictEqual(s.api.recovering(), false);
+    assert.strictEqual(s.timers.length, 0);
+});
+
+test('check() while the terminal is connected asks nothing and arms nothing', async () => {
+    const s = makeSetup();
+    await s.api.check();
+    assert.strictEqual(s.fetches.length, 0);
+    assert.strictEqual(s.timers.length, 0);
+});
+
+// Without MutationObserver nothing sees ttyd's overlay change; only online
+// and visibilitychange start a check, and Enter may reconnect before it runs.
+test('no MutationObserver: a check queued by online, overtaken by Enter, asks nothing', async () => {
+    const s = makeSetup([{ ok: true }], { noObserver: true });
+    assert.strictEqual(s.observers.length, 0);
+    s.setStuck(STUCK);
+    assert.strictEqual(s.timers.length, 0, 'no observer, so no check of its own');
+    s.emitWindow('online');
+    assert.strictEqual(s.timers[0].ms, 0);
+    s.setStuck(null);                      // Enter reconnected ttyd
+    await s.fire();
+    assert.strictEqual(s.fetches.length, 0);
+    assert.strictEqual(s.iframe.reloads, 0);
+    assert.strictEqual(s.timers.length, 0);
+    assert.strictEqual(s.api.recovering(), false);
+});
+
+test('a reload that lands on a document that throws when queried keeps recovering', async () => {
+    const s = makeSetup([{ ok: true }]);
+    s.setStuck(STUCK);
+    await s.fire();
+    s.setStuck(null);
+    s.frameLoadThrowing();
+    assert.strictEqual(s.api.recovering(), true);
+    assert.strictEqual(s.timers.length, 1, 'the reload watchdog is still armed');
+    s.frameLoad();
+    assert.strictEqual(s.api.recovering(), false);
+});
+
+test('/health that settles with no response, or fails with a bare string, counts as down', async () => {
+    const lines = [];
+    // A thenable: adopted only when fetched, so no rejection goes unhandled
+    const rejectsWithString = { then(resolve, reject) { reject('offline'); } };
+    const s = makeSetup([undefined, rejectsWithString, { ok: true }],
+        { defaultLog: true, console: { info: msg => lines.push(msg) } });
+    s.setStuck(STUCK);
+    assert.strictEqual(await s.fire(), 1000);
+    assert.strictEqual(await s.fire(), 2000);
+    assert.strictEqual(s.iframe.reloads, 0);
+    assert.deepStrictEqual(lines.slice(0, 4), [
+        '[terminal-reconnect] health answered nothing',
+        '[terminal-reconnect] retrying in 2 s',
+        '[terminal-reconnect] health failed: offline',
+        '[terminal-reconnect] retrying in 5 s'
+    ]);
+    await s.fire();
+    assert.strictEqual(s.iframe.reloads, 1);
+});
+
+// index.html calls install(iframe) with no options and finds the module as
+// window.ClaudeTerminalReconnect. Both run with the page's globals.
+function withGlobals(globals, fn) {
+    const saved = {};
+    for (const key of Object.keys(globals)) {
+        saved[key] = Object.getOwnPropertyDescriptor(globalThis, key);
+        globalThis[key] = globals[key];
+    }
+    try {
+        return fn();
+    } finally {
+        for (const key of Object.keys(globals)) {
+            if (saved[key]) Object.defineProperty(globalThis, key, saved[key]);
+            else delete globalThis[key];
+        }
+    }
+}
+
+test('loaded in a page, the module is published as self.ClaudeTerminalReconnect', () => {
+    const page = {};
+    const file = require.resolve('../public/terminal-reconnect.js');
+    const cached = require.cache[file];
+    delete require.cache[file];
+    try {
+        const api = withGlobals({ self: page }, () => require(file));
+        assert.strictEqual(page.ClaudeTerminalReconnect, api);
+        assert.strictEqual(typeof api.install, 'function');
+    } finally {
+        require.cache[file] = cached;
+    }
+});
+
+test('install(iframe) alone, as index.html calls it, uses the page\'s window and document', async () => {
+    const timers = [];
+    const fetches = [];
+    const lines = [];
+    const listeners = { window: [], document: [] };
+    const window = {
+        AbortController,
+        console: { info: msg => lines.push(msg) },
+        setTimeout(fn, ms) { timers.push({ fn, ms }); return timers.length; },
+        clearTimeout() {},
+        fetch(url, init) { fetches.push({ url, init }); return Promise.resolve({ ok: false, status: 502 }); },
+        addEventListener(type) { listeners.window.push(type); }
+    };
+    const document = { hidden: false, addEventListener(type) { listeners.document.push(type); } };
+    const overlay = { textContent: STUCK };
+    const frameDoc = { body: {}, querySelector: () => ({ children: [overlay] }) };
+    const iframe = { contentDocument: frameDoc, addEventListener() {} };
+
+    const api = withGlobals({ window, document }, () => reconnect.install(iframe));
+    assert.deepStrictEqual(listeners, { window: ['online'], document: ['visibilitychange'] });
+    assert.strictEqual(api.recovering(), true);
+
+    await api.check();
+    await new Promise(r => setImmediate(r));
+    assert.deepStrictEqual(fetches.map(f => f.url), ['health'], 'the default health URL, on window.fetch');
+    assert.strictEqual(fetches[0].init.cache, 'no-store');
+    assert.deepStrictEqual(timers.map(t => t.ms), [10000, 1000], 'deadline and back-off, on window.setTimeout');
+    assert.deepStrictEqual(lines, [
+        '[terminal-reconnect] health answered 502',
+        '[terminal-reconnect] retrying in 1 s'
+    ]);
 });
 
 (async () => {
