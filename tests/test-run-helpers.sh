@@ -126,9 +126,12 @@ warned=$(launch_command missing 2>&1 >/dev/null)
 assert_contains "and warns on stderr" "$warned" "Session picker not found"
 assert_not_contains "with nothing but the command on stdout" \
     "$(launch_command missing 2>/dev/null)" "not found"
-# Not asserted: picker missing with dangerously_skip_permissions=true. The
-# fallback drops the flag today, unlike the auto-launch branch; pinning that
-# here would lock in what looks like a bug.
+# The fallback is auto-launch, so it keeps the flag as auto-launch does
+reset_config
+set_config auto_launch_claude "false"
+set_config dangerously_skip_permissions "true"
+assert_eq "picker missing, permissions skipped: the fallback keeps the flag" \
+    "$AUTO_LAUNCH --dangerously-skip-permissions" "$(launch_command missing 2>/dev/null)"
 unset warned
 
 # ---------------------------------------------------------------------------
