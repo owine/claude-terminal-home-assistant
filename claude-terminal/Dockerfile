@@ -113,7 +113,7 @@ RUN set -eux; \
 # ha-mcp must build on Alpine's python3 (pinned above). Its uv sync step forbids
 # uv-managed Pythons, so it fails if python3 stops satisfying requires-python.
 # renovate: datasource=github-releases depName=astral-sh/uv
-ARG UV_VERSION=0.13.15
+ARG UV_VERSION=0.14.0
 # Pipes without pipefail: a failed stage leaves EXPECTED_SHA empty, which the
 # [ -z ] guard rejects; an empty ACTUAL_SHA then fails the != comparison.
 # hadolint ignore=DL4006
@@ -209,7 +209,7 @@ RUN set -eux; \
 # Install GitHub CLI (gh command) with SHA256 verification
 # Download appropriate binary based on build architecture
 # renovate: datasource=github-releases depName=cli/cli
-ARG GH_CLI_VERSION=2.107.0
+ARG GH_CLI_VERSION=2.108.0
 # Pipes without pipefail: a failed stage leaves EXPECTED_SHA empty, which the
 # [ -z ] guard rejects; an empty ACTUAL_SHA then fails the != comparison.
 # hadolint ignore=DL4006
