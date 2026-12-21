@@ -1,7 +1,13 @@
 #!/bin/bash
 
 # Claude Authentication Helper
-# Provides alternative authentication methods when clipboard paste doesn't work
+# Tips for pasting the sign-in code, then the standard sign-in.
+#
+# A sign-in code is only valid in the claude process that printed its URL
+# (PKCE), so it has to be pasted into that process's prompt. Earlier, this
+# menu also offered "Manual input" and "Read from /config/auth-code.txt",
+# which piped the code into a new claude: piped stdin becomes the first chat
+# prompt there, so neither ever signed anyone in.
 
 show_auth_menu() {
     clear
@@ -11,66 +17,9 @@ show_auth_menu() {
     echo ""
     echo "  Trouble pasting the auth code?"
     echo ""
-    echo "   1) 📋  Manual input"
-    echo "   2) 📁  Read from /config/auth-code.txt"
-    echo "   3) 🔄  Retry standard auth"
-    echo "   4) ❌  Exit"
+    echo "   1) 🔄  Retry standard auth"
+    echo "   2) ❌  Exit"
     echo ""
-}
-
-manual_auth_input() {
-    echo ""
-    echo "Please enter your authentication code:"
-    echo "(You can try pasting with Ctrl+Shift+V, right-click, or type manually)"
-    echo ""
-    echo -n "Code: "
-    read -r auth_code
-
-    if [ -z "$auth_code" ]; then
-        echo "❌ No code provided"
-        return 1
-    fi
-
-    echo ""
-    echo "✅ Code received. Starting Claude authentication..."
-    sleep 1
-
-    # Pipe the code directly to Claude (no temp file needed)
-    echo "$auth_code" | claude
-}
-
-read_auth_from_file() {
-    local auth_file="${AUTH_CODE_FILE:-/config/auth-code.txt}"
-
-    echo ""
-    echo "Looking for authentication code in: $auth_file"
-
-    if [ -f "$auth_file" ]; then
-        # Read and immediately remove the file to minimize exposure window
-        auth_code=$(cat "$auth_file")
-        rm -f "$auth_file"
-
-        if [ -z "$auth_code" ]; then
-            echo "❌ File exists but is empty"
-            return 1
-        fi
-
-        echo "✅ Code found. Starting Claude authentication..."
-        sleep 1
-
-        # Try to pipe the code to Claude
-        echo "$auth_code" | claude
-
-        echo "🧹 Auth code file cleaned up"
-    else
-        echo "❌ File not found: $auth_file"
-        echo ""
-        echo "To use this method:"
-        echo "1. Create the file in Home Assistant's config directory"
-        echo "2. Paste your authentication code in the file"
-        echo "3. Save the file and try again"
-        return 1
-    fi
 }
 
 retry_standard_auth() {
@@ -91,30 +40,14 @@ main() {
     while true; do
         show_auth_menu
 
-        echo -n "Enter your choice [1-4]: "
+        echo -n "Enter your choice [1-2]: "
         read -r choice
 
         case "$choice" in
             1)
-                if manual_auth_input; then
-                    exit 0
-                fi
-                echo ""
-                echo "Press Enter to continue..."
-                read -r
-                ;;
-            2)
-                if read_auth_from_file; then
-                    exit 0
-                fi
-                echo ""
-                echo "Press Enter to continue..."
-                read -r
-                ;;
-            3)
                 retry_standard_auth
                 ;;
-            4)
+            2)
                 echo "👋 Exiting..."
                 exit 0
                 ;;
