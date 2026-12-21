@@ -3,16 +3,16 @@
 # session picker's "Auth helper" entry (claude-session-picker.sh) launches.
 #
 # The helper guards its `main` call with a BASH_SOURCE check, so sourcing it
-# defines the functions without opening the menu. AUTH_CODE_FILE (default
-# /config/auth-code.txt) points option 2 at a fixture instead.
+# defines the functions without opening the menu.
 #
 # `claude` is a stub on PATH that records its argv and stdin, so a case can
 # tell whether the helper started it and with what.
 #
-# What these cases do NOT cover: whether piping a code into `claude` signs
-# anyone in. It does not - piped stdin becomes the first chat prompt, and the
-# code is only valid in the process that printed the sign-in URL. That is a
-# separate fix; these cases pin the helper's own branches.
+# Earlier, the menu also offered "Manual input" and "Read from
+# /config/auth-code.txt", which piped the code into a new `claude`. That never
+# signed anyone in: piped stdin becomes the first chat prompt, and a sign-in
+# code is only valid in the process that printed its URL (PKCE). Both were
+# removed; these cases keep them out.
 
 # shellcheck source=tests/lib.sh
 . "$(dirname -- "${BASH_SOURCE[0]}")/lib.sh"
@@ -47,45 +47,28 @@ claude_ran() {
 }
 
 # ---------------------------------------------------------------------------
-# manual_auth_input (option 1)
-# ---------------------------------------------------------------------------
-printf '\n%s\n' "manual_auth_input"
-
-reset_claude_log
-assert_status "empty input returns 1" 1 manual_auth_input <<< ""
-assert_eq "empty input never starts claude" "no" "$(claude_ran)"
-
-# ---------------------------------------------------------------------------
-# read_auth_from_file (option 2)
-# ---------------------------------------------------------------------------
-printf '\n%s\n' "read_auth_from_file"
-
-# The file holds a credential, so it is removed as soon as it is read - even
-# when what it holds turns out to be nothing.
-reset_claude_log
-AUTH_CODE_FILE="$(new_tmpdir)/auth-code.txt"
-: > "$AUTH_CODE_FILE"
-assert_status "an empty file returns 1" 1 read_auth_from_file
-assert_eq "an empty file is deleted anyway" "no" "$([ -e "$AUTH_CODE_FILE" ] && echo yes || echo no)"
-assert_eq "an empty file never starts claude" "no" "$(claude_ran)"
-
-reset_claude_log
-AUTH_CODE_FILE="$(new_tmpdir)/auth-code.txt"
-assert_status "a missing file returns 1" 1 read_auth_from_file
-assert_eq "a missing file never starts claude" "no" "$(claude_ran)"
-assert_contains "a missing file names the path it looked for" \
-    "$(read_auth_from_file 2>&1)" "File not found: $AUTH_CODE_FILE"
-
-# ---------------------------------------------------------------------------
 # main (the menu)
 # ---------------------------------------------------------------------------
 printf '\n%s\n' "main"
 
-# main exits rather than returning, so it runs in a subshell
+# main exits or execs rather than returning, so it runs in a subshell
 run_main() { ( main ); }
 
+menu=$(show_auth_menu)
+assert_contains "the menu offers the standard sign-in" "$menu" "1) 🔄  Retry standard auth"
+assert_contains "and exit" "$menu" "2) ❌  Exit"
+assert_not_contains "but not manual input" "$menu" "Manual input"
+assert_not_contains "nor a code file" "$menu" "auth-code.txt"
+
 reset_claude_log
-assert_status "choice 4 exits 0" 0 run_main <<< "4"
-assert_eq "choice 4 never starts claude" "no" "$(claude_ran)"
+assert_status "choice 1 starts claude" 0 run_main <<< "1"
+assert_eq "claude was started" "yes" "$(claude_ran)"
+assert_eq "with no arguments" "" "$(cat "$CLAUDE_LOG/argv")"
+assert_eq "and nothing piped in: the code goes to the sign-in screen" \
+    "" "$(cat "$CLAUDE_LOG/stdin")"
+
+reset_claude_log
+assert_status "choice 2 exits 0" 0 run_main <<< "2"
+assert_eq "choice 2 never starts claude" "no" "$(claude_ran)"
 
 finish_suite
