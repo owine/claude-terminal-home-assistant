@@ -13,7 +13,10 @@ concurrency:
 
 jobs:
   update-draft:
-    runs-on: ubuntu-26.04
+    # Light API job (JavaScript actions only, no Docker), so the 1-vCPU slim
+    # container runner is enough; keep timeout-minutes at 15 or under, its hard
+    # job limit. The label floats on purpose and Renovate does not track it.
+    runs-on: ubuntu-slim
     timeout-minutes: 10
     permissions:
       contents: write
