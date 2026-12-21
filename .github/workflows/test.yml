@@ -551,7 +551,11 @@ jobs:
     name: Integration tests
     needs: [init, integration]
     if: always()
-    runs-on: ubuntu-26.04
+    # Light shell job, so the 1-vCPU slim container runner is enough; keep
+    # timeout-minutes at 15 or under, its hard job limit. The label floats on
+    # purpose and Renovate does not track it.
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
     steps:
       - name: Check integration results
         env:
