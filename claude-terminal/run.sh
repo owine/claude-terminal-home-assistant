@@ -885,21 +885,19 @@ get_claude_launch_command() {
         bashio::log.warning "Claude will run with --dangerously-skip-permissions (unrestricted file access)"
     fi
 
+    # Launch Claude directly; also the fallback when the picker is missing,
+    # which must keep the flags too
+    local auto_launch="clear && echo 'Welcome to Claude Terminal!' && echo '' && echo 'Starting Claude...' && sleep 1 && claude${claude_flags:+ $claude_flags}"
+
     if [ "$auto_launch_claude" = "true" ]; then
-        # Auto-launch Claude directly
-        if [ -n "$claude_flags" ]; then
-            echo "clear && echo 'Welcome to Claude Terminal!' && echo '' && echo 'Starting Claude...' && sleep 1 && claude $claude_flags"
-        else
-            echo "clear && echo 'Welcome to Claude Terminal!' && echo '' && echo 'Starting Claude...' && sleep 1 && claude"
-        fi
+        echo "$auto_launch"
     else
         # Show interactive session picker
         if [ -f /usr/local/bin/claude-session-picker ]; then
             echo "clear && /usr/local/bin/claude-session-picker"
         else
-            # Fallback if session picker is missing
             bashio::log.warning "Session picker not found, falling back to auto-launch"
-            echo "clear && echo 'Welcome to Claude Terminal!' && echo '' && echo 'Starting Claude...' && sleep 1 && claude"
+            echo "$auto_launch"
         fi
     fi
 }
