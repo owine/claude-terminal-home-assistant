@@ -40,7 +40,7 @@ manual_auth_input() {
 }
 
 read_auth_from_file() {
-    local auth_file="/config/auth-code.txt"
+    local auth_file="${AUTH_CODE_FILE:-/config/auth-code.txt}"
 
     echo ""
     echo "Looking for authentication code in: $auth_file"
@@ -126,5 +126,7 @@ main() {
     done
 }
 
-# Run main function
-main "$@"
+# Run main only when executed, so tests can source this file
+if [ "${BASH_SOURCE[0]}" = "${0}" ]; then
+    main "$@"
+fi

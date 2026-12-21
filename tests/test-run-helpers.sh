@@ -53,6 +53,85 @@ warned=$(get_working_directory 2>&1 >/dev/null)
 assert_contains "the fallback warning is still emitted on stderr" "$warned" "does not exist"
 
 # ---------------------------------------------------------------------------
+# get_claude_launch_command
+# ---------------------------------------------------------------------------
+# The command each new tmux window runs: Claude straight away, or the session
+# picker. Its stdout is the command itself, so a warning must stay on stderr.
+printf '\n%s\n' "get_claude_launch_command"
+
+PICKER=/usr/local/bin/claude-session-picker
+AUTO_LAUNCH="clear && echo 'Welcome to Claude Terminal!' && echo '' && echo 'Starting Claude...' && sleep 1 && claude"
+
+# run.sh copies the picker to $PICKER at boot (setup_session_picker), so no
+# test host has it: not the runner, not the image's test run. Shadow `[` in a
+# subshell to answer that one -f test as asked, and hand every other test to
+# the builtin. Defined through eval: shellcheck cannot parse a function
+# named `[`, though bash 3.2 and 5 both accept it.
+# shellcheck disable=SC2016  # expanded by the eval, not here
+PICKER_SHIM='[() {
+    if builtin [ "$#" -eq 3 ] && builtin [ "$1" = -f ] && builtin [ "$2" = "$PICKER" ]; then
+        builtin [ "$PICKER_PRESENT" = yes ]
+        return
+    fi
+    builtin [ "$@"
+}'
+
+# launch_command <present|missing>
+launch_command() {
+    (
+        # shellcheck disable=SC2034  # read by the eval'd shim
+        PICKER_PRESENT=$([ "$1" = present ] && echo yes || echo no)
+        eval "$PICKER_SHIM"
+        get_claude_launch_command
+    )
+}
+
+reset_config
+assert_eq "unset options auto-launch claude without flags" \
+    "$AUTO_LAUNCH" "$(launch_command present 2>/dev/null)"
+
+reset_config
+set_config auto_launch_claude "true"
+set_config dangerously_skip_permissions "false"
+assert_eq "auto-launch, permissions kept: plain claude" \
+    "$AUTO_LAUNCH" "$(launch_command present 2>/dev/null)"
+
+reset_config
+set_config auto_launch_claude "true"
+set_config dangerously_skip_permissions "true"
+assert_eq "auto-launch, permissions skipped: claude gets the flag" \
+    "$AUTO_LAUNCH --dangerously-skip-permissions" "$(launch_command present 2>/dev/null)"
+assert_contains "and the flag is warned about on stderr" \
+    "$(launch_command present 2>&1 >/dev/null)" "--dangerously-skip-permissions"
+
+# The picker offers the flag as its own menu choice; it is never passed one.
+reset_config
+set_config auto_launch_claude "false"
+set_config dangerously_skip_permissions "false"
+assert_eq "picker, permissions kept: the picker" \
+    "clear && $PICKER" "$(launch_command present 2>/dev/null)"
+
+reset_config
+set_config auto_launch_claude "false"
+set_config dangerously_skip_permissions "true"
+assert_eq "picker, permissions skipped: the picker, with no flag" \
+    "clear && $PICKER" "$(launch_command present 2>/dev/null)"
+
+reset_config
+set_config auto_launch_claude "false"
+set_config dangerously_skip_permissions "false"
+assert_eq "picker missing: falls back to auto-launch" \
+    "$AUTO_LAUNCH" "$(launch_command missing 2>/dev/null)"
+warned=$(launch_command missing 2>&1 >/dev/null)
+assert_contains "and warns on stderr" "$warned" "Session picker not found"
+assert_not_contains "with nothing but the command on stdout" \
+    "$(launch_command missing 2>/dev/null)" "not found"
+# Not asserted: picker missing with dangerously_skip_permissions=true. The
+# fallback drops the flag today, unlike the auto-launch branch; pinning that
+# here would lock in what looks like a bug.
+unset warned
+
+# ---------------------------------------------------------------------------
 # auto_install_packages
 # ---------------------------------------------------------------------------
 # Each spec reaches persist-install exactly as configured. The pip ones used to
