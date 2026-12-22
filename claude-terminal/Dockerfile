@@ -292,6 +292,8 @@ RUN chmod +x /opt/wrapper/server.js
 COPY run.sh /run.sh
 COPY scripts/ /opt/scripts/
 COPY .claude/ /opt/.claude/
+# The skill links to this guide as a file beside its SKILL.md
+COPY PERSISTENT_PACKAGES.md /opt/.claude/skills/persistent-package-manager/
 RUN chmod +x /run.sh \
     && chmod +x /opt/scripts/*.sh
 

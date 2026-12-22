@@ -16,7 +16,7 @@ Install Python packages that survive container restarts using the persistent pac
 ## Important
 
 - **Ensure Python is installed first**: Run `python3 --version` to check
-- **ALWAYS use `persist-install --python`** - Never use `pip install` directly
+- **Use `persist-install --python`, not `pip install`** - it creates the virtual environment in `/data` that packages persist in, and rebuilds it after a Python upgrade
 - **Packages install to venv** - Located at `/data/packages/python/venv`
 - **Packages persist across reboots** - They're in persistent storage
 
