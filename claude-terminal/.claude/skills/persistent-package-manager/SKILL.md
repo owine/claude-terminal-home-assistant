@@ -13,15 +13,17 @@ description: |
 
 This skill governs **how you behave** when a user in the Claude Terminal Home
 Assistant app needs a package installed. Its job is to make sure packages
-**persist across container restarts and reboots**. You must NEVER use `apk add`
-or `pip install` directly — those write to ephemeral storage that disappears on
-restart.
+**persist across container restarts and reboots**. You must not use `apk add`
+or `pip install` directly. `apk add` writes to ephemeral storage that disappears
+on restart. `pip install` works only once the virtual environment in `/data`
+exists, and `persist-install --python` creates that environment and rebuilds it
+after a Python upgrade.
 
 > **Reference material lives in one place.** The complete command table, storage
 > paths, auto-install configuration, common-package lists, and troubleshooting
 > steps are maintained in
-> [`PERSISTENT_PACKAGES.md`](../../../PERSISTENT_PACKAGES.md) (the human-facing
-> guide). This skill intentionally does **not** duplicate those tables — consult
+> [`PERSISTENT_PACKAGES.md`](PERSISTENT_PACKAGES.md) (the human-facing
+> guide, in this skill's folder). This skill intentionally does **not** duplicate those tables — consult
 > that guide for exact syntax and edge cases, and keep this file focused on
 > *when and how you should act*.
 
@@ -54,12 +56,12 @@ Activate this skill when users:
 
 ## The Golden Rule
 
-**ALWAYS use `persist-install` - NEVER use `apk add` or `pip install` directly!**
+Use `persist-install` for every package, never a bare `apk add` or `pip install`.
 
 ## Commands You Will Use
 
 `persist-install` is the single entry point. You only need these three modes;
-see `PERSISTENT_PACKAGES.md` for the full table, aliases, and options.
+see [`PERSISTENT_PACKAGES.md`](PERSISTENT_PACKAGES.md) for the full table, aliases, and options.
 
 | Mode | Command | Use when the user wants... |
 |------|---------|----------------------------|
@@ -191,7 +193,7 @@ the **Home Assistant UI**: **Settings → Apps → Claude Terminal → Configura
 then add entries under `persistent_apk_packages` / `persistent_pip_packages` and
 Save + Restart. The app reads these from `/data/options.json`, which the
 Supervisor manages — do not tell users to hand-edit it. Full details and a config
-example are in `PERSISTENT_PACKAGES.md`.
+example are in [`PERSISTENT_PACKAGES.md`](PERSISTENT_PACKAGES.md).
 
 ## Troubleshooting (behavioral note)
 
@@ -199,33 +201,7 @@ If a package is missing after a restart, check `persist-install --list` shows
 it, then run `persist-install --restore` (the app does the same at every start;
 the app log names any package it could not restore). To stop reinstalling one,
 use `persist-install --remove <pkg>`. The complete troubleshooting playbook is
-in `PERSISTENT_PACKAGES.md` — refer users there rather than restating it.
-
-## Important Reminders
-
-1. **NEVER use `apk add`** for user-requested packages - Always `persist-install`
-2. **NEVER use `pip install`** directly - Always `persist-install --python`
-3. **ALWAYS verify** after installation with `--version` or test command
-4. **ALWAYS explain** that packages will persist across reboots
-5. **BE PROACTIVE** - Install packages when you detect the need
-6. **CHECK FIRST** - See if package is already installed before installing
-
-## What NOT to Do
-
-❌ **DON'T** use `apk add python3` - Use `persist-install python3`
-❌ **DON'T** use `pip install requests` - Use `persist-install --python requests`
-❌ **DON'T** forget to verify installation
-❌ **DON'T** install packages to system paths
-❌ **DON'T** assume packages will persist without using persist-install
-
-## Best Practices
-
-✅ **DO** check if package is already installed first
-✅ **DO** use persist-install for all user-requested packages
-✅ **DO** verify installation after installing
-✅ **DO** explain persistence to users
-✅ **DO** suggest auto-install config for frequently used packages
-✅ **DO** batch install related packages together
+in [`PERSISTENT_PACKAGES.md`](PERSISTENT_PACKAGES.md) — refer users there rather than restating it.
 
 ## Quick Reference
 
@@ -247,4 +223,4 @@ When users ask to install anything:
 5. ✅ Suggest auto-install if appropriate
 
 For any exact syntax, paths, or troubleshooting detail, consult
-`PERSISTENT_PACKAGES.md` — the single source of truth for reference material.
+[`PERSISTENT_PACKAGES.md`](PERSISTENT_PACKAGES.md) — the single source of truth for reference material.

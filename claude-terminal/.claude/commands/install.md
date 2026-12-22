@@ -15,7 +15,7 @@ Install system packages that survive container restarts using the persistent pac
 
 ## Important
 
-- **ALWAYS use `persist-install`** - Never use `apk add` directly
+- **Use `persist-install`, not `apk add`** - a direct `apk add` is lost when the container restarts
 - **Packages persist across reboots** - They're stored in `/data/packages`
 - **Explain to the user** - Make it clear these packages will survive restarts
 
