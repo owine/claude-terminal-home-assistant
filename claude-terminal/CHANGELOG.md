@@ -1,5 +1,38 @@
 # Changelog
 
+## [3.8.3](https://github.com/owine/claude-terminal-home-assistant/compare/v3.8.2...v3.8.3) (2026-12-22)
+
+**4 bug fixes · 3 dependency updates**
+
+### 🐛 Bug Fixes
+
+- state the shipped package skill's rule once, with its reason ([#709](https://github.com/owine/claude-terminal-home-assistant/issues/709))
+- drop the auth helper options that piped a code into claude ([#707](https://github.com/owine/claude-terminal-home-assistant/issues/707))
+- keep --dangerously-skip-permissions when the session picker is missing ([#706](https://github.com/owine/claude-terminal-home-assistant/issues/706))
+- request NET_RAW so packet tools work on new installs ([#694](https://github.com/owine/claude-terminal-home-assistant/issues/694))
+
+### 📦 Dependencies
+
+- update all non-major dependencies ([#700](https://github.com/owine/claude-terminal-home-assistant/issues/700))
+- update alpine packages ([#691](https://github.com/owine/claude-terminal-home-assistant/issues/691))
+- update dependency claude-code to v2.1.352 ([#693](https://github.com/owine/claude-terminal-home-assistant/issues/693))
+
+<!-- bundled-versions -->
+### Bundled versions
+
+| Component | Version |
+|---|---|
+| Claude Code | 2.1.352 ¹ |
+| ha-mcp | 9.5.0 |
+| ttyd | 1.7.7 |
+| tmux | 3.7c |
+| Node.js | 24.24.0 |
+| GitHub CLI | 2.108.0 |
+| Home Assistant CLI | 6.1.1 |
+| uv | 0.14.0 |
+
+¹ Claude Code updates itself on a running install; this is the version the image starts with.
+
 ## [3.8.2](https://github.com/owine/claude-terminal-home-assistant/compare/v3.8.1...v3.8.2) (2026-12-16)
 
 > **The ha-mcp old-name check runs now.** 3.8.1's check for files still naming the bundled server's old tools (`mcp__home-assistant__<tool>`) never ran: it used a `grep` option that the app's BusyBox tools lack, and found nothing on every install. 3.8.2 runs it. If you updated from 3.7 or earlier, read the app log after this update: it names any settings, skill, agent, command, rule, `CLAUDE.md` or memory file still using the old names. Rename them to `mcp__ha-mcp__<tool>`.
