@@ -326,14 +326,6 @@ System packages persist as a recorded list (`/data/packages/world`) plus apk's d
 
 See `claude-terminal/PERSISTENT_PACKAGES.md` for full details.
 
-## Task Completion
-
-When reviewing PRs, complete the full review cycle — summarize findings, provide actionable feedback, confirm next steps.
-
 ## Documentation
 
 For cleanup tasks: 1) List files to modify/delete, 2) Get user approval, 3) Process in batches.
-
-## Design & Planning
-
-During design discussions, create a running summary document capturing decisions so progress isn't lost if session ends.
