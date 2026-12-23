@@ -65,9 +65,13 @@ HA_MCP_DATA_FILES=(
 #   settings page on the same port. In app mode its handlers write
 #   /addons/self/options and can call /addons/self/restart, which here would be
 #   THIS app's options and THIS app. Nothing here needs it: in app mode ha-mcp
-#   takes feature flags and backup settings only from env vars, and with none
-#   set it runs on its defaults, which are the defaults of ha-mcp's own app
-#   (best-practice checks on, auto-backup on, read-only and redaction off).
+#   takes non-beta feature flags and backup settings only from env vars, and
+#   with none set it runs on its defaults, which are the defaults of ha-mcp's
+#   own app (best-practice checks on, auto-backup on, read-only and redaction
+#   off).
+# - No beta flag is set here (ENABLE_BETA_FEATURES and its sub-flags). ha-mcp
+#   reads those from feature_flags.json in its data dir too, and an env var
+#   beats the file, so one set here would override the user's choice.
 # - MCP_HEALTHZ: an unauthenticated GET /healthz for wait_for_http, on loopback.
 # - HA_MCP_DISABLE_UPDATE_CHECK / FASTMCP_CHECK_FOR_UPDATES: ha-mcp asks PyPI
 #   for a newer ha-mcp, and its bundled fastmcp for a newer fastmcp, at
