@@ -297,6 +297,82 @@ assert_eq "specs are passed verbatim" \
     "$(cat "$stubs/pip.log")"
 
 # ---------------------------------------------------------------------------
+# install_python_packages - one at a time when they fail together
+# ---------------------------------------------------------------------------
+printf '\n%s\n' "install_python_packages: one bad package does not keep the others out"
+
+# Stub pip, all or nothing like the real one (checked in the image, pip 26.3):
+# one package listed in <dir>/bad fails the whole call. With <dir>/offline
+# there, every call fails and writes pip's own connection warning to $PIP_LOG.
+# <dir>/conflict fails only calls naming more than one package.
+make_resolving_pip_stub() {
+    local dir="$1"
+    mkdir -p "$dir"
+    : > "$dir/bad"
+    cat > "$dir/pip" <<EOF
+#!/bin/bash
+echo "\$*" >> "$dir/pip.log"
+if [ -e "$dir/offline" ]; then
+    echo "WARNING: Retrying (Retry(total=0)) after connection broken by 'NameResolutionError()': /simple/six/" >> "\${PIP_LOG:-/dev/null}"
+    exit 1
+fi
+shift 6
+[ -e "$dir/conflict" ] && [ \$# -gt 1 ] && exit 1
+for spec in "\$@"; do grep -qxF -- "\$spec" "$dir/bad" && exit 1; done
+printf '%s\n' "\$@" >> "$dir/installed"
+EOF
+    chmod +x "$dir/pip"
+}
+new_resolving_fixture() {
+    reset_install_fixtures
+    stubs=$(new_tmpdir)
+    make_python_stub "$stubs" 0
+    make_resolving_pip_stub "$stubs"
+    make_existing_venv
+}
+
+new_resolving_fixture
+run_install "$stubs" install_python_packages six 'black >= 24'
+assert_eq "all good: one pip call" "1" "$(pip_calls "$stubs")"
+
+new_resolving_fixture
+echo nosuchpkg > "$stubs/bad"
+run_install "$stubs" install_python_packages six nosuchpkg 'black >= 24'
+assert_eq "one bad: the others are installed, specs intact" \
+    "$(printf '%s\n' six 'black >= 24')" "$(cat "$stubs/installed" 2>/dev/null)"
+assert_eq "one bad: still exits non-zero" "1" "$INSTALL_STATUS"
+assert_contains "one bad: names the package that failed" \
+    "$INSTALL_OUTPUT" "Failed to install Python packages: nosuchpkg"
+assert_not_contains "one bad: does not report success" \
+    "$INSTALL_OUTPUT" "Python packages installed!"
+
+new_resolving_fixture
+: > "$stubs/conflict"
+run_install "$stubs" install_python_packages six black
+assert_eq "all install separately: exits 0" "0" "$INSTALL_STATUS"
+assert_contains "all install separately: says they may conflict" \
+    "$INSTALL_OUTPUT" "may conflict"
+
+# Each retry would wait out its own timeouts, before the terminal is up.
+new_resolving_fixture
+: > "$stubs/offline"
+run_install "$stubs" install_python_packages six black
+assert_eq "index unreachable: no retries" "1" "$(pip_calls "$stubs")"
+assert_eq "index unreachable: exits non-zero" "1" "$INSTALL_STATUS"
+assert_contains "index unreachable: says why" "$INSTALL_OUTPUT" "index unreachable"
+
+new_resolving_fixture
+echo nosuchpkg > "$stubs/bad"
+run_install "$stubs" install_python_packages nosuchpkg
+assert_eq "a single package is not tried twice" "1" "$(pip_calls "$stubs")"
+
+# Split up, `--index-url X pkg` would install pkg from the default index.
+new_resolving_fixture
+echo nosuchpkg > "$stubs/bad"
+run_install "$stubs" install_python_packages --index-url https://example.invalid/simple six nosuchpkg
+assert_eq "a call with pip options is never split" "1" "$(pip_calls "$stubs")"
+
+# ---------------------------------------------------------------------------
 # install_system_packages - install and record
 # ---------------------------------------------------------------------------
 printf '\n%s\n' "install_system_packages: installs through the cache and records"

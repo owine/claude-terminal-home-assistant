@@ -49,7 +49,7 @@ aliases (e.g. `--python`, `-p`, and `python` all work).
 |---------|---------|--------------|
 | `persist-install <pkg> [pkg...]` | — | Install Alpine **APK system packages** and record them in `/data/packages/world`, so they are reinstalled on every start. A version spec (`curl=8.1-r0`, `curl>8`) is recorded as typed |
 | `persist-install --remove <pkg> [pkg...]` | — | Stop reinstalling them on start. They stay installed until the app restarts (`apk del` removes them now) |
-| `persist-install --python <pkg> [pkg...]` | `-p`, `python` | Install **Python packages** with pip into the persistent venv (`/data/packages/python/venv`) |
+| `persist-install --python <pkg> [pkg...]` | `-p`, `python` | Install **Python packages** with pip into the persistent venv (`/data/packages/python/venv`). If they cannot be installed together, each is tried on its own, so one bad name does not keep the others out |
 | `persist-install --list` | `-l`, `list` | List recorded system packages, Python packages, and the size of apk's cache |
 | `persist-install --help` | `-h`, `help` | Show usage help (also shown when run with no arguments) |
 
