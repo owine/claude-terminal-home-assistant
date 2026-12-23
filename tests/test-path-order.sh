@@ -141,4 +141,21 @@ init_path=$(printf '%s\n' "$out" | sed -n "s|.*\[init\] \($venv:.*\)|\1|p" | hea
 assert_eq "with the terminal's whole PATH, nothing dropped" \
     "$venv:$launcher:$sys:$host_path:$legacy" "$init_path"
 
+# ---------------------------------------------------------------------------
+# export_persistent_venv
+# ---------------------------------------------------------------------------
+# The first persistent_pip_packages install creates the venv after
+# init_environment has looked for it, so startup looks again afterwards:
+# init_commands on that boot had the venv's PATH without VIRTUAL_ENV.
+printf '\n%s\n' "export_persistent_venv"
+
+venv_seen() { sh -c 'printf %s "${VIRTUAL_ENV-unset}"'; }
+assert_eq "no venv: VIRTUAL_ENV stays unset" "unset" \
+    "$(unset VIRTUAL_ENV; export_persistent_venv "$fixture/no-venv"; venv_seen)"
+assert_eq "a venv: VIRTUAL_ENV is exported" "$fixture/venv" \
+    "$(unset VIRTUAL_ENV; export_persistent_venv "$fixture/venv"; venv_seen)"
+assert_contains "startup looks again once packages are installed" \
+    "$(declare -f setup_persistent_packages | sed -n '/auto_install_packages/,$p')" \
+    "export_persistent_venv"
+
 finish_suite

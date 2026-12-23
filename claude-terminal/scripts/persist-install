@@ -341,6 +341,54 @@ list_packages() {
     echo "💾 apk cache: $(du -sh "$PERSIST_CACHE" 2>/dev/null | cut -f1 || echo 0B)"
 }
 
+# Install packages into the active venv. All at once first, so pip resolves
+# them against each other; if that fails, one at a time, so one bad package
+# cannot keep the others out. Sets PIP_FAILED to the packages not installed,
+# and returns non-zero when there are any.
+#
+# Two failures are not retried:
+# - a call with a pip option in it: on its own, a package would lose the option
+#   meant for it (--index-url), and pip would look for it in the wrong index
+# - one where pip could not reach an index: every retry would wait out the same
+#   timeouts, before the terminal is up. pip's exit status does not tell that
+#   from an unknown package, but its log does. If pip ever rewords the line,
+#   the retries run and an offline start only takes longer.
+pip_install() {
+    PIP_FAILED=()
+    local log unreachable=no status=0
+    # PIP_LOG is pip's --log: it leaves pip's own output, progress bar
+    # included, on the terminal
+    log=$(mktemp) || log=/dev/null
+    PIP_LOG="$log" pip install "${PIP_BOUNDED_OPTS[@]}" "$@" || status=1
+    grep -q 'after connection broken by' "$log" && unreachable=yes
+    [ "$log" = /dev/null ] || rm -f "$log"
+    [ "$status" -ne 0 ] || return 0
+
+    PIP_FAILED=("$@")
+    [ $# -gt 1 ] || return 1
+    local spec
+    for spec in "$@"; do
+        case "$spec" in -*) return 1 ;; esac
+    done
+    if [ "$unreachable" = yes ]; then
+        echo "⚠️  Package index unreachable; not trying the packages one at a time"
+        return 1
+    fi
+
+    echo "⚠️  pip could not install them together; trying one at a time"
+    PIP_FAILED=()
+    for spec in "$@"; do
+        if pip install "${PIP_BOUNDED_OPTS[@]}" "$spec"; then
+            echo "   ✓ $spec"
+        else
+            echo "   ✗ $spec"
+            PIP_FAILED+=("$spec")
+        fi
+    done
+    [ "${#PIP_FAILED[@]}" -eq 0 ] || return 1
+    echo "⚠️  Each installed on its own, so they may conflict: see pip's first error above"
+}
+
 install_python_packages() {
     local packages=("$@")
 
@@ -398,8 +446,8 @@ install_python_packages() {
     if [ "$fresh_venv" = yes ] && ! pip install "${PIP_BOUNDED_OPTS[@]}" --upgrade pip -q; then
         echo "⚠️  Could not upgrade pip; continuing with the installed version"
     fi
-    if ! pip install "${PIP_BOUNDED_OPTS[@]}" "${packages[@]}"; then
-        echo "❌ Failed to install Python packages: ${packages[*]}"
+    if ! pip_install "${packages[@]}"; then
+        echo "❌ Failed to install Python packages: ${PIP_FAILED[*]}"
         exit 1
     fi
 

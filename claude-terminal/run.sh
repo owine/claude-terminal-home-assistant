@@ -103,10 +103,7 @@ init_environment() {
     set_path_orders "$persist_python/venv/bin:$HOME/.local/bin" "$persist_root/bin"
 
     # Python virtual environment if it exists
-    if [ -d "$persist_python/venv" ]; then
-        export VIRTUAL_ENV="$persist_python/venv"
-        bashio::log.info "  - Python venv: active"
-    fi
+    export_persistent_venv "$persist_python/venv"
 
     # Create profile script for persistent environment variables
     # This ensures ALL bash sessions (including ttyd shells) have correct PATH
@@ -209,6 +206,17 @@ PROFILE_EOF
     bashio::log.info "  - GitHub config: $GH_CONFIG_DIR"
     bashio::log.info "  - Cache: $XDG_CACHE_HOME"
     bashio::log.info "  - Persistent packages: $persist_root"
+}
+
+# Export VIRTUAL_ENV for the persistent venv, if it is there. With its bin on
+# PATH (set_path_orders) that is all `activate` does for a program; `uv pip`
+# finds the venv by it. Called twice: the first start with
+# persistent_pip_packages creates the venv only after init_environment.
+export_persistent_venv() {
+    [ -d "$1" ] || return 0
+    [ "${VIRTUAL_ENV:-}" != "$1" ] || return 0
+    export VIRTUAL_ENV="$1"
+    bashio::log.info "  - Python venv: active"
 }
 
 # set_path_orders <user dirs> <legacy dir>
@@ -511,6 +519,8 @@ setup_persistent_packages() {
 
     # Auto-install packages from configuration
     auto_install_packages
+
+    export_persistent_venv "/data/packages/python/venv"
 }
 
 # Auto-install packages from app configuration
@@ -562,7 +572,7 @@ auto_install_packages() {
         if [ "${#pip_packages[@]}" -gt 0 ]; then
             bashio::log.info "Auto-installing ${#pip_packages[@]} Python package(s) from config: ${pip_packages[*]}"
             "$persist_install" --python "${pip_packages[@]}" ||
-                bashio::log.warning "Failed to install Python packages"
+                bashio::log.warning "Not every configured Python package installed"
         fi
     fi
 }

@@ -186,7 +186,7 @@ printf '%s\n' '{"persistent_apk_packages": [], "persistent_pip_packages": ["requ
 pkg_status=$?
 assert_eq "a failed pip install does not fail startup (errexit on)" "0" "$pkg_status"
 assert_contains "startup carries on past it" "$(cat "$pkg_dir/out")" "startup continued"
-assert_contains "it is logged as a warning" "$(cat "$pkg_dir/err")" "WARNING: Failed to install Python packages"
+assert_contains "it is logged as a warning" "$(cat "$pkg_dir/err")" "WARNING: Not every configured Python package installed"
 
 # ---------------------------------------------------------------------------
 # export_oauth_token
