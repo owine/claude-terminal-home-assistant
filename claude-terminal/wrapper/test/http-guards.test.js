@@ -58,7 +58,7 @@ function run(middleware, req) {
 // ---------------------------------------------------------------------------
 //
 // This is the wrapper's only defence against a page on another origin POSTing
-// to the add-on through a user's browser. It is deliberately permissive about
+// to the app through a user's browser. It is deliberately permissive about
 // a MISSING Origin (curl, and non-browser clients generally) and strict about
 // a present one that does not match.
 //
@@ -178,7 +178,7 @@ test('blocks a POST whose Origin is not a parsable URL', () => {
 test('allows a mismatched Origin when the request arrived through HA ingress', () => {
     // Ingress rewrites Host, so the Origin legitimately will not match. A
     // cross-origin page cannot forge this header: it is not CORS-safelisted,
-    // so a preflight the add-on never answers would be required first.
+    // so a preflight the app never answers would be required first.
     const guard = createOriginGuard(silent);
     const req = makeReq({
         method: 'POST',
@@ -204,7 +204,7 @@ test('reports a blocked request as JSON rather than an HTML error page', () => {
 
 test('records the rejected source so a blocked POST is diagnosable', () => {
     // Silenced above so the run stays quiet; a block still has to be traceable
-    // in the add-on log, otherwise a misconfigured reverse proxy looks like the
+    // in the app log, otherwise a misconfigured reverse proxy looks like the
     // upload button simply not working.
     const lines = [];
     const guard = createOriginGuard({ log: (line) => lines.push(line) });
@@ -264,7 +264,7 @@ test('words its refusal as the route asks, and downloads by default', () => {
 });
 
 // An upload writes into /config, and a same-site page (another port or
-// subdomain of the same registrable domain: another add-on, a router's admin
+// subdomain of the same registrable domain: another app, a router's admin
 // page) can send one: a no-cors POST of a raw body needs no preflight. The
 // upload route refuses same-site as well; the sidebar's own requests are
 // same-origin, ingress included. Downloads keep allowing it.
@@ -309,7 +309,7 @@ test('logs a refused cross-site request', () => {
 });
 
 // The requests this guard refuses are the ones a hostile page can send in a
-// loop (an <img> per frame), and each one used to log a line: the add-on log
+// loop (an <img> per frame), and each one used to log a line: the app log
 // could be flooded from any site the user visited. The refusal stays; only
 // the logging is capped. One guard for many requests, on a clock the test
 // moves; returns the status each request got.
@@ -677,7 +677,7 @@ test('a refused upgrade on an unwritable socket is still closed, and does not th
 //
 // The origin guard and the upgrade guard refuse what any page can send in a
 // loop too (a form POST, a `new WebSocket` per frame), and they logged every
-// refusal: the add-on log could be flooded from a site the user visited. The
+// refusal: the app log could be flooded from a site the user visited. The
 // origin guard runs first, so for a hostile upload POST the cross-site
 // guard's cap never came into play. Each guard caps its log the same way,
 // with one shared implementation. Each takes the guard, and returns how many
@@ -816,7 +816,7 @@ test('peek answers what the limiter would, without spending a request', () => {
 test('falls back to the socket address when req.ip is unset', () => {
     // Express only populates req.ip once trust proxy is resolved; behind the
     // ingress proxy it can be undefined. Without the fallback every client
-    // would share one bucket and a single uploader could lock out the add-on.
+    // would share one bucket and a single uploader could lock out the app.
     const limiter = createRateLimiter({ windowMs: 1000, max: 1 });
     const a = makeReq({ ip: '10.0.0.1' });
     const b = makeReq({ ip: '10.0.0.2' });
@@ -910,7 +910,7 @@ test('maps an unexpected failure to 500', () => {
 
 test('treats an unrecognised error code as a server error, not a client error', () => {
     // Fail closed on classification: a 400 tells the user to change their
-    // request, which is wrong and unactionable when the add-on is at fault.
+    // request, which is wrong and unactionable when the app is at fault.
     const err = new Error('something else');
     err.code = 'ENOSPC';
     assert.strictEqual(errorResponseFor(err).status, 500);

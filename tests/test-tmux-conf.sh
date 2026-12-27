@@ -2,7 +2,7 @@
 # Behaviour tests for claude-terminal/scripts/tmux.conf, run against a real tmux.
 #
 # run.sh rewrites ~/.tmux.conf from the image on every start, because it carries
-# the add-on's mouse configuration (CLAUDE.md: "Mouse ownership") and a stale
+# the app's mouse configuration (CLAUDE.md: "Mouse ownership") and a stale
 # copy must never outlive an image update. The cost was that a user's own tmux
 # settings, written into that same file in their persistent HOME, vanished on
 # the next restart. The managed file now ends by sourcing ~/.tmux.local.conf,
@@ -24,7 +24,7 @@ if ! command -v tmux >/dev/null 2>&1; then
     if [ -n "${CI:-}" ]; then
         _fail "tmux is required in CI (test.yml installs it)"
     else
-        printf '\n  skip tmux is not installed; run in the add-on image to exercise this suite\n'
+        printf '\n  skip tmux is not installed; run in the app image to exercise this suite\n'
     fi
     finish_suite
     exit $?

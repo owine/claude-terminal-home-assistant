@@ -389,7 +389,7 @@ du -sh /data/packages/*
 
 ## 📖 Further Reading
 
-- [Home Assistant App Documentation](https://developers.home-assistant.io/docs/add-ons/)
+- [Home Assistant App Documentation](https://contributors.home-assistant.io/apps/)
 - [Alpine Linux Packages](https://pkgs.alpinelinux.org/)
 - [Python Package Index (PyPI)](https://pypi.org/)
 - [Docker Volume Documentation](https://docs.docker.com/storage/volumes/)

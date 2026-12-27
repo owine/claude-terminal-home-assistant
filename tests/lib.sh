@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Shared helpers for the shell test suite.
 #
-# The scripts under test are add-on startup code: they run under
+# The scripts under test are app startup code: they run under
 # `#!/command/with-contenv bashio` inside the container, talk to the Supervisor
 # API, and touch /data. None of that is available in CI, so each test sources
 # the script under test with bashio stubbed and points it at a temporary
@@ -36,7 +36,7 @@ bashio::log.debug()   { printf 'DEBUG: %s\n'   "$*" >&2; }
 # 0 and the last value written wins for every lookup.
 TEST_CONFIG_KEYS=""
 
-# Config keys are add-on option names: lowercase, digits and underscores.
+# Config keys are app option names: lowercase, digits and underscores.
 # Anything else would not round-trip through a variable name, so reject it
 # loudly rather than silently reading the wrong key.
 set_config() {
@@ -120,7 +120,7 @@ fi
 # Bash version matters as much as the options. macOS ships bash 3.2, whose
 # errexit does not fire on a failing `(( ))` at the end of an || list; bash 5
 # (the container, and CI's runners) does. A case written for that bug passes on
-# a stock Mac against the broken code - run the suite in the add-on image to
+# a stock Mac against the broken code - run the suite in the app image to
 # see it fail (tests/README.md).
 #
 # Runs <snippet> in a fresh bash with bashio's options and silent log stubs.

@@ -304,7 +304,7 @@ function looksBinary(buffer, truncated) {
  * Run `ha core check`, at most one at a time.
  *
  * Fixed argv through execFile, so no shell and no user input. The ha CLI reads
- * SUPERVISOR_TOKEN from the environment the add-on gives the wrapper.
+ * SUPERVISOR_TOKEN from the environment the app gives the wrapper.
  * `execFile` is injectable for tests. Never rejects: every outcome, including a
  * missing binary, comes back as `{ ok, message }`.
  */

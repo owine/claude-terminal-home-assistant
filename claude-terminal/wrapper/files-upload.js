@@ -665,7 +665,7 @@ function createUploads({
             { reason: 'exists', replaceable: false });
     }
 
-    // The record lives in the add-on's data folder (/data), not where the
+    // The record lives in the app's data folder (/data), not where the
     // file goes: a failure to write it is said as that folder's, never with
     // FS_REFUSALS' words, which are about the destination. Logged, with the
     // record's path. Nothing is written yet, so nothing is left behind.
@@ -804,7 +804,7 @@ function asFilesError(err, log) {
  * which spends nothing: once the uploads a minute are used up, the check
  * answers the upload's own 429. Said yes, the upload would get that 429 while
  * its body is still arriving, which behind HA ingress is often lost, and the
- * UI would say it could not reach the add-on, for every file left. Asked
+ * UI would say it could not reach the app, for every file left. Asked
  * before checkLimiter, so a refused check costs no read either. An upload
  * can still meet the 429 mid-body when another one from the same address
  * (behind ingress, every browser's) took the last place since its check;

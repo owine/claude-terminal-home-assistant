@@ -131,12 +131,12 @@ function test(name, fn) { tests.push({ name, fn }); }
 // handler answered every failed request from the cache first. An offline
 // navigation to the start URL therefore got the cached shell: a page whose
 // terminal iframe can never connect, instead of the offline page that says
-// the add-on is unreachable. offline.html was only ever shown for URLs that
+// the app is unreachable. offline.html was only ever shown for URLs that
 // happened not to be cached.
 
-// Under Home Assistant ingress the add-on shares HA's origin, so CacheStorage
+// Under Home Assistant ingress the app shares HA's origin, so CacheStorage
 // also holds caches this worker does not own (HA's own frontend, other
-// add-ons). Activation may clear only this app's superseded caches.
+// apps). Activation may clear only this app's superseded caches.
 test('activation deletes only this app\'s older caches, never other apps\' caches', async () => {
     const sw = await installedWorker();
     await sw.caches.open('claude-ha-v1');

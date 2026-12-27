@@ -1735,7 +1735,7 @@
 
         // Restore. A phone never reopens on load: there the sidebar
         // covers the terminal, which is not what someone opening the
-        // add-on expects to see.
+        // app expects to see.
         syncTabs();
         syncToolbar();
         if (load(STORE.open) === '1' && !PHONE.matches) setOpen(true, { persist: false });

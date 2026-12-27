@@ -204,7 +204,7 @@ test('nothing happens while the terminal is connected', async () => {
     assert.strictEqual(s.fetches.length, 0);
 });
 
-test('stuck, and the add-on answers: the frame is reloaded once', async () => {
+test('stuck, and the app answers: the frame is reloaded once', async () => {
     const s = makeSetup([{ ok: true }]);
     s.setStuck(STUCK);
     assert.strictEqual(await s.fire(), 1000);

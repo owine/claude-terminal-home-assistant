@@ -1,7 +1,7 @@
 // A stand-in for Home Assistant's ingress, for integration testing.
 //
 // Hitting http://localhost:7680/ directly is not how anyone actually uses this
-// add-on, and the differences are exactly where bugs have hidden:
+// app, and the differences are exactly where bugs have hidden:
 //
 //   1. Ingress serves the wrapper under a long path prefix
 //      (/api/hassio_ingress/<token>/), so every relative URL in index.html --

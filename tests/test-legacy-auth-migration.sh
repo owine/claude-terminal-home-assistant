@@ -17,7 +17,7 @@
 #   - migration is a one-time window: the first clean pass closes it
 #     (.legacy-auth-complete) and the function never runs again. SECURITY:
 #     /config/claude-config and /tmp/claude-config are writable by other
-#     add-ons and Samba users, so a login planted there after the window closes
+#     apps and Samba users, so a login planted there after the window closes
 #     must be ignored - otherwise, once /logout empties HOME, the next boot
 #     would adopt the planted account. (2026-11-06 audit.)
 #
@@ -67,7 +67,7 @@ migrate "$prefix" "$home"
 assert_eq "a top-level legacy credential lands where Claude Code reads it" \
     "original-token" "$(cred "$home")"
 
-# The original add-on mirrored /root into /config/claude-config, so the
+# The original app mirrored /root into /config/claude-config, so the
 # credential sat in a .claude/ directory there, as it does in a real HOME.
 read -r prefix home <<< "$(new_fixture)"
 rm "$prefix/config/claude-config/.credentials.json"
@@ -187,7 +187,7 @@ assert_status "a credential planted after the window closed is not adopted" 1 \
     test -e "$home/.claude/.credentials.json"
 
 # The full scenario, end to end: the admin is logged in on the boot that closes
-# the window, then runs /logout, then another add-on plants a login in the
+# the window, then runs /logout, then another app plants a login in the
 # world-writable /config/claude-config. The planted login must not be adopted.
 read -r prefix home <<< "$(new_fixture nested)"
 mkdir -p "$home/.claude"

@@ -27,7 +27,7 @@
 //
 // Every engine runs against BOTH access paths: the direct :7680 port, and an
 // ingress-shaped harness that serves the wrapper under a path prefix inside a
-// nested iframe (see ingress-harness.mjs). Ingress is how the add-on is
+// nested iframe (see ingress-harness.mjs). Ingress is how the app is
 // actually used, and a direct-port test cannot see relative-URL or nested-frame
 // problems at all. Both WebKit and Chromium run, because a Safari-only failure
 // is what sent the last investigation down a blind alley.
@@ -204,7 +204,7 @@ const INBOX_DIR = '/config/uploads';
 
 // Leave the pane at a plain shell prompt with plenty of scrollback.
 //
-// respawn-pane rather than driving the add-on's session menu: the menu loops on
+// respawn-pane rather than driving the app's session menu: the menu loops on
 // invalid input ("Press Enter to continue...") and will happily eat the keys
 // meant for the shell, which made this fixture non-deterministic. Replacing the
 // pane outright is unambiguous, and nothing asserted below depends on how the
@@ -1490,7 +1490,7 @@ async function checkStaleListingPreview(browser, url) {
     }
 }
 
-// If files-sidebar-ui.js does not load (a 404 while the add-on updates), the
+// If files-sidebar-ui.js does not load (a 404 while the app updates), the
 // page carries on without the sidebar: the Files button goes, as it does for a
 // missing files-sidebar.js. The button is hidden by the last statement of the
 // page script, so a hidden button also proves nothing before it threw. Its own
@@ -3260,7 +3260,7 @@ async function checkSidebarPaste(browser, url) {
     }
 }
 
-// If upload-client.js does not load (a 404 while the add-on updates), the
+// If upload-client.js does not load (a 404 while the app updates), the
 // terminal still works: the paperclip goes, and so does the Files button
 // (the sidebar uploads through it too). Its own context with service
 // workers blocked, so the worker's precached copy cannot answer the aborted

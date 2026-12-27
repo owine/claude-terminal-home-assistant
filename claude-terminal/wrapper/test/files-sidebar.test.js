@@ -168,7 +168,7 @@ test('uploadTarget: offered on real folders; disabled with a reason on protected
     assert.strictEqual(uploadTarget(dir('/config/www/deps'), '/config').disabled, false);
     const inbox = uploadTarget(dir('/config/uploads'), '/config');
     assert.strictEqual(inbox.disabled, false);
-    // Swept only when the add-on made it (its .ctp-inbox marker), so the
+    // Swept only when the app made it (its .ctp-inbox marker), so the
     // note says so: an uploads folder the user made is never cleared.
     assert.match(inbox.hint, /upload_retention_days if the app made it/);
     assert.match(inbox.title, /If the app made this folder \(it holds \.ctp-inbox\)/);

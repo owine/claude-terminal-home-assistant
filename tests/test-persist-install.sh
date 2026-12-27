@@ -35,7 +35,7 @@ set_persist_paths
 # `exit` on failure, so each case runs them in a subshell with apk, pip and
 # python3 stubbed on PATH.
 
-# Stub apk, modelled on apk-tools 3.0.8 in the add-on image (checked there):
+# Stub apk, modelled on apk-tools 3.0.8 in the app image (checked there):
 # - `add` is all or nothing: one unknown package fails the whole call
 # - `add --no-network` installs only what the cache holds
 # - `info -e <name>` exits 0 when <name> is installed

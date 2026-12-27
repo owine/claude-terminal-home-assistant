@@ -209,7 +209,7 @@ reset_config
 # itself a symlink or a file.
 printf '\n%s\n' "prune_upload_inbox"
 
-# Fixture: an inbox the add-on made (it holds the .ctp-inbox marker; the
+# Fixture: an inbox the app made (it holds the .ctp-inbox marker; the
 # marker itself is tested in test-run-helpers.sh), with old files of any name
 # (a dotfile among them), a new one, a subfolder holding an old file, and an
 # old symlink to an old file outside the inbox. Prints the inbox; the outside
@@ -276,7 +276,7 @@ assert_contains "an inbox that is a file is skipped, with a log line" "$out" "is
 assert_eq "and the file is untouched" "yes" "$(present "$file_base/uploads")"
 
 # A sweep that fails (here, an inbox find cannot read) must not stop startup:
-# bashio runs run.sh with errexit and pipefail, and the add-on would never come
+# bashio runs run.sh with errexit and pipefail, and the app would never come
 # up. Root reads anything, so this case needs a non-root run (CI, a Mac).
 # Searchable but not readable: the marker is found, the listing is not.
 if [ "$(id -u)" -ne 0 ]; then

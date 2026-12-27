@@ -1,4 +1,4 @@
-# Build context excludes for the add-on image.
+# Build context excludes for the app image.
 #
 # Patterns are matched against the whole path relative to this directory (the
 # build context root per config.yaml), so a bare `node_modules` would only ever

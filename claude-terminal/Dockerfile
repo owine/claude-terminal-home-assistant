@@ -184,7 +184,7 @@ RUN set -eux; \
 # What is enforced: TLS 1.2+ over HTTPS only (--proto '=https' rejects a plaintext
 # redirect), an exact pinned release tag, and - as with gh and uv - actually
 # running the binary, so a truncated or corrupt download fails the build here
-# rather than at runtime inside a user's add-on.
+# rather than at runtime inside a user's app.
 # renovate: datasource=github-releases depName=home-assistant/cli
 ARG HA_CLI_VERSION=6.2.0
 ARG TARGETARCH
@@ -297,7 +297,7 @@ COPY PERSISTENT_PACKAGES.md /opt/.claude/skills/persistent-package-manager/
 RUN chmod +x /run.sh \
     && chmod +x /opt/scripts/*.sh
 
-# The add-on version, shown in the panel header and in /health. The HA builder
+# The app version, shown in the panel header and in /health. The HA builder
 # passes it as BUILD_VERSION; local and CI test builds leave it empty and the
 # header shows nothing. Baked in rather than asked of the Supervisor at boot
 # (bashio::addon.version): bashio aborts run.sh on a failed Supervisor call,

@@ -112,7 +112,7 @@ const upload = multer({
         } else {
             const err = new Error('Only image files are allowed');
             // Untagged, this reached the error handler as a plain Error and
-            // was reported as a 500 - the add-on claiming it had broken when
+            // was reported as a 500 - the app claiming it had broken when
             // the upload was simply refused.
             err.code = INVALID_FILE_TYPE;
             cb(err);
@@ -197,7 +197,7 @@ app.use('/api/files', createDownloadRouter({
     zipSlots,
 }));
 // Uploads (files-upload.js): the same api instance again. The part record
-// lives in /data, beside the add-on's other state; UPLOAD_PARTS_FILE is a test
+// lives in /data, beside the app's other state; UPLOAD_PARTS_FILE is a test
 // seam. start() deletes the parts a crash left, before any upload can begin
 // (every record change queues behind it), and never rejects.
 const partRecord = createPartRecord({

@@ -40,8 +40,8 @@ self.addEventListener('activate', (event) => {
         caches.keys()
             .then((keys) => Promise.all(
                 // Only this app's superseded caches. Under Home Assistant
-                // ingress the add-on shares HA's origin, and with it
-                // CacheStorage: HA's own frontend and other add-ons keep
+                // ingress the app shares HA's origin, and with it
+                // CacheStorage: HA's own frontend and other apps keep
                 // caches here too, and must not be wiped on every update.
                 keys
                     .filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME)
@@ -70,7 +70,7 @@ self.addEventListener('fetch', (event) => {
     if (/\/api\/(files|scratchpad\/[^/]+)\/(download(-zip)?|view)$/.test(new URL(event.request.url).pathname)) return;
 
     // Navigations: network, else the offline page - never a cached page.
-    // The terminal needs a live connection to the add-on, so an offline copy
+    // The terminal needs a live connection to the app, so an offline copy
     // of the shell is worse than useless: it looks like the app and does
     // nothing. Previously a cache lookup came first, and because install had
     // cached './', the start URL got that dead shell instead of offline.html.

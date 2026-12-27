@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stand-in for the Home Assistant Supervisor API, for running the add-on outside HA.
+"""Stand-in for the Home Assistant Supervisor API, for running the app outside HA.
 
 run.sh reads every option through bashio::config, which asks the Supervisor for
 GET /addons/self/options/config. Outside Home Assistant there is no Supervisor,
@@ -20,7 +20,7 @@ gateway that host-gateway resolves to, still unreachable from off the host:
 Leave SUPERVISOR_TOKEN unset for a local run: with a token set, setup-ha-mcp.sh
 registers an MCP server aimed at a Home Assistant that does not exist.
 
---options takes a JSON object of add-on options, e.g. the defaults from
+--options takes a JSON object of app options, e.g. the defaults from
 config.yaml: yq -o=json '.options' claude-terminal/config.yaml > options.json.
 Without it the stub serves {}, so each bashio::config call returns the
 fallback that run.sh passes it.
@@ -77,7 +77,7 @@ def main():
     parser.add_argument("--port", type=int, default=8099)
     # Loopback by default: a wider bind serves whatever --options holds to the network.
     parser.add_argument("--bind", default="127.0.0.1")
-    parser.add_argument("--options", help="JSON file holding the add-on options object")
+    parser.add_argument("--options", help="JSON file holding the app options object")
     parser.add_argument(
         "--unpublished",
         action="store_true",
