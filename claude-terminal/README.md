@@ -153,7 +153,7 @@ This app uses automated release management. For the current version and complete
 - [Claude Code Documentation](https://docs.anthropic.com/claude/docs/claude-code)
 - [Get an Anthropic API Key](https://console.anthropic.com/)
 - [Claude Code GitHub Repository](https://github.com/anthropics/claude-code)
-- [Home Assistant Apps](https://www.home-assistant.io/addons/)
+- [Home Assistant Apps](https://www.home-assistant.io/apps/)
 
 ## Credits
 
