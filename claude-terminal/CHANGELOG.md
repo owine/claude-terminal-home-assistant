@@ -1,5 +1,35 @@
 # Changelog
 
+## [3.8.4](https://github.com/owine/claude-terminal-home-assistant/compare/v3.8.3...v3.8.4) (2026-12-27)
+
+**2 bug fixes · 2 dependency updates**
+
+### 🐛 Bug Fixes
+
+- keep ha-mcp working beside a component of another version ([#726](https://github.com/owine/claude-terminal-home-assistant/issues/726))
+- install Python packages one at a time when they fail together ([#714](https://github.com/owine/claude-terminal-home-assistant/issues/714))
+
+### 📦 Dependencies
+
+- update dependency globals to v17.15.1 ([#719](https://github.com/owine/claude-terminal-home-assistant/issues/719))
+- update dependency home-assistant/cli to v6.2.0 ([#712](https://github.com/owine/claude-terminal-home-assistant/issues/712))
+
+<!-- bundled-versions -->
+### Bundled versions
+
+| Component | Version |
+|---|---|
+| Claude Code | 2.1.352 ¹ |
+| ha-mcp | 9.5.0 |
+| ttyd | 1.7.7 |
+| tmux | 3.7c |
+| Node.js | 24.24.0 |
+| GitHub CLI | 2.108.0 |
+| Home Assistant CLI | 6.2.0 |
+| uv | 0.14.0 |
+
+¹ Claude Code updates itself on a running install; this is the version the image starts with.
+
 ## [3.8.3](https://github.com/owine/claude-terminal-home-assistant/compare/v3.8.2...v3.8.3) (2026-12-22)
 
 **4 bug fixes · 3 dependency updates**
