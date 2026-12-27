@@ -1,5 +1,31 @@
 # Changelog
 
+## [3.8.5](https://github.com/owine/claude-terminal-home-assistant/compare/v3.8.4...v3.8.5) (2026-12-27)
+
+**ha-mcp 10:** Claude now has to read ha-mcp's best-practices guide before it can call services or manage pipelines. `ha_bulk_control` and `ha_get_operation_status` are now part of `ha_call_service`, so update any saved prompts, skills or permission rules that name them.
+
+**1 dependency update**
+
+### 📦 Dependencies
+
+- update dependency ha-mcp to v10 ([#728](https://github.com/owine/claude-terminal-home-assistant/issues/728))
+
+<!-- bundled-versions -->
+### Bundled versions
+
+| Component | Version |
+|---|---|
+| Claude Code | 2.1.352 ¹ |
+| ha-mcp | 10.0.0 |
+| ttyd | 1.7.7 |
+| tmux | 3.7c |
+| Node.js | 24.24.0 |
+| GitHub CLI | 2.108.0 |
+| Home Assistant CLI | 6.2.0 |
+| uv | 0.14.0 |
+
+¹ Claude Code updates itself on a running install; this is the version the image starts with.
+
 ## [3.8.4](https://github.com/owine/claude-terminal-home-assistant/compare/v3.8.3...v3.8.4) (2026-12-27)
 
 **2 bug fixes · 2 dependency updates**
