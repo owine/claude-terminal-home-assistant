@@ -19,7 +19,7 @@ function test(name, fn) {
 // --- cacheControlFor ---
 //
 // Background: a Safari user stayed on 2.7.0's terminal-mouse.js for a whole
-// release after the add-on had updated. express.static's default
+// release after the app had updated. express.static's default
 // `Cache-Control: public, max-age=0` is only a hint to revalidate and Safari
 // did not, while a `?cb=` request returned the new file immediately. Bumping
 // CACHE_NAME in sw.js does not help: that key governs the SERVICE WORKER
@@ -28,7 +28,7 @@ function test(name, fn) {
 //
 // 'no-cache' is the correction. It does not mean "do not store" — it means
 // "revalidate before every use", so ETags turn the common case into a 304 with
-// no body. That is what makes an add-on update take effect on the next load
+// no body. That is what makes an app update take effect on the next load
 // without anyone clearing anything.
 
 test('forces revalidation of the HTML shell', () => {

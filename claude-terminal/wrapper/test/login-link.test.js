@@ -231,7 +231,7 @@ test('isPasteBackPrompt detects the leg-2 prompt', () => {
 
 test('isPasteBackPrompt detects the prompt shown when no browser can open', () => {
     // Claude Code drops "if prompted" when it knows no browser opened, as in
-    // the add-on's container: the Ink login screen's field label, and the
+    // the app's container: the Ink login screen's field label, and the
     // readline prompt of `claude auth login`.
     assert.ok(isPasteBackPrompt('Use the URL below to sign in\n\nPaste code here\n'));
     assert.ok(isPasteBackPrompt('Paste code here > '));

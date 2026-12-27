@@ -75,7 +75,7 @@
     /**
      * URL of a file download, or of a folder's zip. Relative, so under
      * ingress it resolves below /api/hassio_ingress/<token>/; a leading slash
-     * would leave the add-on. `check` asks for the zip's plan as JSON instead
+     * would leave the app. `check` asks for the zip's plan as JSON instead
      * of the zip. `protectedOn` adds protected=1 to single files only: a zip
      * never holds protected files, so the flag would mean nothing there.
      * `base` is the view's API base (see apiBase), api/files by default.
@@ -228,7 +228,7 @@
     }
 
     // The inbox, below the root. Its sweep is run.sh's (upload_retention_days),
-    // and only for a folder the add-on made: one holding its .ctp-inbox marker.
+    // and only for a folder the app made: one holding its .ctp-inbox marker.
     const INBOX = 'uploads';
 
     /**

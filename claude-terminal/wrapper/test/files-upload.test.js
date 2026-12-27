@@ -860,7 +860,7 @@ test('check=1 answers the 429 the upload would get once the upload budget is spe
     // Uploads have their own limiter; check=1 counts against the read one.
     // Past the upload budget, a check that said yes would be followed by a
     // 429 sent mid-body, which behind ingress is often lost: the UI would
-    // say it could not reach the add-on, for every file left. So check=1
+    // say it could not reach the app, for every file left. So check=1
     // asks the upload limiter too, without spending it, and before the
     // read limiter, so a refused check costs no read either.
     let uploadClock = 1e9;
@@ -900,7 +900,7 @@ test('upload: an upload limiter without peek is refused when the router is made'
 // form (an NFD name copied in over Samba from a Mac, say). Such a name is
 // taken as far as an upload is concerned. macOS file systems treat the forms
 // of a name as one name, so a test that puts more than one form on disk
-// skips there: Linux, where the add-on runs, keeps them apart.
+// skips there: Linux, where the app runs, keeps them apart.
 
 function formsKeptApart(dir) {
     try {
@@ -1694,7 +1694,7 @@ test('uploads need a part record that says where it is kept', () => {
     assert.doesNotThrow(() => createUploads({ api, record: { add, remove, file: recordFile } }));
 });
 
-test('upload: a record that cannot be written is said to be the add-on\'s data folder, not the destination', async () => {
+test('upload: a record that cannot be written is said to be the app\'s data folder, not the destination', async () => {
     // The record lives in /data. A refusal there worded like one in /config
     // ("not allowed to write there") sends the user to the wrong folder.
     const file = path.join(data, 'record-dir', 'upload-parts');
@@ -2541,7 +2541,7 @@ test('race: any other failure of the check after the file is put in place is no 
     assert.deepStrictEqual(recorded(), []);
 });
 
-// The add-on log is line-based, and run.sh relays the wrapper's output into
+// The app log is line-based, and run.sh relays the wrapper's output into
 // it a line at a time: a path logged as it is could start a line of its own.
 // The folder an upload goes to is any folder in /config, its name whatever
 // made it. Every line that names one quotes it, as JSON.

@@ -119,7 +119,7 @@
     // authentication code: "Paste code here if prompted > " when a browser
     // may have opened, plain "Paste code here" (Ink field label) or
     // "Paste code here > " (readline) when Claude Code knows none did, as in
-    // the add-on's container. The URL patterns are the fallback shown when
+    // the app's container. The URL patterns are the fallback shown when
     // the redirect page errors.
     function isPasteBackPrompt(text) {
         if (typeof text !== 'string') return false;

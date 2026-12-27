@@ -30,7 +30,7 @@ const POLL_MS = 3000;
 // Each poll spawns two tmux processes, logged in or not: /login to renew a
 // login or switch account prints a link while the old login is still valid.
 // With nothing to watch - no link to post and no notification up - the gap
-// doubles up to this, so an idle add-on does not spawn ~57,600 of them a day.
+// doubles up to this, so an idle app does not spawn ~57,600 of them a day.
 // A link to post or a notification to watch brings it straight back to
 // POLL_MS. The price is a slower first notice of a
 // new login screen: up to this long after it appears.
@@ -387,7 +387,7 @@ function createLoginNotifier({
 }
 
 // Build a notifier from the wrapper's environment, or return null when it
-// should not run: switched off (LOGIN_NOTIFICATION, from the add-on option),
+// should not run: switched off (LOGIN_NOTIFICATION, from the app option),
 // no Supervisor to post through (neither its socket nor a token), or token
 // auth (CLAUDE_CODE_OAUTH_TOKEN), where there is no browser login and no
 // credentials file, so every poll would read as logged out.

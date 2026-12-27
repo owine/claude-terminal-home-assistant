@@ -8,7 +8,7 @@
 # no root pyproject.toml, so ruff uses its default (py39) — deterministically, since a
 # config is always discovered first. ha-mcp's requires-python >=3.14 is deliberately
 # NOT inherited (different dir, no [tool.ruff]): this script runs standalone on users'
-# own Python, not the add-on runtime.
+# own Python, not the app runtime.
 line-length = 100
 
 [lint]

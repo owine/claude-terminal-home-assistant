@@ -398,7 +398,7 @@ if ! command -v tmux >/dev/null 2>&1; then
     if [ -n "${CI:-}" ]; then
         _fail "tmux is required in CI (test.yml installs it)"
     else
-        printf '  skip tmux is not installed; run in the add-on image to exercise these cases\n'
+        printf '  skip tmux is not installed; run in the app image to exercise these cases\n'
     fi
     finish_suite
     exit $?

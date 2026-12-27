@@ -19,7 +19,7 @@ work=$(new_tmpdir)
 export INIT_COMMANDS_DIR="$work"
 export ADDON_OPTIONS_FILE="$work/options.json"
 
-# write_options <json> - the add-on options as the Supervisor stores them
+# write_options <json> - the app options as the Supervisor stores them
 write_options() {
     printf '%s\n' "$1" > "$ADDON_OPTIONS_FILE"
 }
@@ -102,7 +102,7 @@ assert_status "and the commands after it ran" 0 test -f "$work/survived"
 
 # A cleanup command can delete the file its own output is being written to.
 # Replaying that output once read from the file with an unguarded redirection,
-# which under errexit aborted run.sh - on every boot, so the add-on stayed down.
+# which under errexit aborted run.sh - on every boot, so the app stayed down.
 own_tmp=$(new_tmpdir)
 # shellcheck disable=SC2016  # expanded by the command's own shell
 write_options '{"init_commands": ["echo cleaning; rm -f \"$TMPDIR\"/*", "touch survived"]}'

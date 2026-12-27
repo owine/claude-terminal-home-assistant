@@ -18,7 +18,7 @@ arch:
 # logs a warning and those tools fail. It must be at least ha-mcp's
 # MIN_HOME_ASSISTANT_VERSION (ha_mcp/core_floor.py); test.yml's "ha-mcp Core
 # floor matches config.yaml" step fails an ha-mcp bump that raises it.
-# 9.5.0 raised it to 2026.12.1 for its HACS component, which installs into
+# 9.5.0 raised it to 2026.12.1 for its Marketplace component, which installs into
 # Core's own environment; this app's venv is not exposed to that, but the
 # floor never sits below ha-mcp's. It is 2026.12.2, one above, because
 # 2026.12.1 has a security issue that 2026.12.2 fixes.
@@ -217,7 +217,7 @@ map:
     read_only: false
 
 # API access for Home Assistant integration
-# hassio_api + role manager: the Supervisor endpoints used for add-on and host
+# hassio_api + role manager: the Supervisor endpoints used for app and host
 #   information; /addons needs manager, /core/info and /host/info need default
 # homeassistant_api: the /core/api/* proxy used by ha-mcp
 # Deliberately NOT auth_api: it grants only http://supervisor/auth, which

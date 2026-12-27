@@ -2,7 +2,7 @@
 # Unit tests for the pure helper functions in claude-terminal/run.sh.
 #
 # run.sh guards its `main` call with a BASH_SOURCE check, so sourcing it here
-# defines the functions without starting the add-on.
+# defines the functions without starting the app.
 
 # shellcheck source=tests/lib.sh
 . "$(dirname -- "${BASH_SOURCE[0]}")/lib.sh"
@@ -210,7 +210,7 @@ unset CLAUDE_CODE_OAUTH_TOKEN
 export_oauth_token 2>/dev/null
 assert_eq "a configured token is exported" "sk-ant-oat-TESTSECRET" "${CLAUDE_CODE_OAUTH_TOKEN:-}"
 
-# The token is a long-lived credential. It must never be written to the add-on
+# The token is a long-lived credential. It must never be written to the app
 # log, which users routinely paste into support threads.
 reset_config
 set_config claude_code_oauth_token "sk-ant-oat-TESTSECRET"
@@ -515,10 +515,10 @@ assert_contains "DOCS.md says a retention over 36500 days keeps everything" \
     "$(grep -E '^\| `image_retention_days`' "$REPO_ROOT/claude-terminal/DOCS.md")" "over 36500"
 
 # ---------------------------------------------------------------------------
-# prune_upload_inbox: only an inbox the add-on made
+# prune_upload_inbox: only an inbox the app made
 # ---------------------------------------------------------------------------
 # /config/uploads is swept by default, and before 2.11.0 it was the user's
-# own folder name to use: a folder called uploads that predates the add-on's
+# own folder name to use: a folder called uploads that predates the app's
 # inbox lost every file older than 30 days on the first boot after the
 # upgrade, whoever made it (an mtime-preserving copy too). The wrapper now
 # writes a marker, .ctp-inbox, into the inbox when it makes it
@@ -554,8 +554,8 @@ assert_eq "an inbox without the marker is untouched" "yes" "$(there "$dir/old.pd
 assert_contains "and the log says it is skipped" "$out" "${dir} has no .ctp-inbox marker, so it is not swept"
 assert_contains "and how to opt in" "$out" "touch ${dir}/.ctp-inbox"
 assert_eq "and creates no marker" "no" "$(there "$dir/.ctp-inbox")"
-# Not "the add-on did not make it": a marker the wrapper could not write, or
-# one the user deleted to opt out, leaves a folder the add-on did make.
+# Not "the app did not make it": a marker the wrapper could not write, or
+# one the user deleted to opt out, leaves a folder the app did make.
 assert_not_contains "and does not guess who made the folder" "$out" "did not make"
 
 # With upload_retention_days 0 nothing would be swept anyway, so there is
@@ -701,7 +701,7 @@ assert_status "survives bashio's shell options" 0 run_under_bashio '
 # ---------------------------------------------------------------------------
 # Keeps the wrapper alive. Nothing else restarts it: config.yaml has no
 # watchdog, and ttyd keeps the container "running" without it, so a dead
-# wrapper meant a 502 on ingress until someone restarted the add-on by hand.
+# wrapper meant a 502 on ingress until someone restarted the app by hand.
 #
 # Every case runs under `set -Eeuo pipefail`, which is what bashio applies in
 # production. A restart loop is exactly the code errexit breaks: the supervised
@@ -754,7 +754,7 @@ assert_eq "resets the back-off after a run that stayed up" "1 2 1 " "$(cat "$sup
 # ---------------------------------------------------------------------------
 # run_wrapper
 # ---------------------------------------------------------------------------
-# Relays every line the wrapper prints into the add-on log. bashio logs with
+# Relays every line the wrapper prints into the app log. bashio logs with
 # printf '%b', so the escapes in a line were expanded: the wrapper JSON-quotes
 # names it logs precisely so that one cannot hold a newline or an ANSI
 # sequence, and the relay turned `\n` and `\u001b` back into the real thing.

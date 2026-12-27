@@ -10,7 +10,7 @@
 CLAUDE_BIN="claude"
 
 # Run claude with the given arguments, adding the dangerous-mode flags when the
-# add-on's CLAUDE_DANGEROUS_MODE is enabled.
+# app's CLAUDE_DANGEROUS_MODE is enabled.
 # In dangerous mode, IS_SANDBOX=1 bypasses Claude CLI's refusal to run
 # --dangerously-skip-permissions as root (required in the container). This is
 # an undocumented workaround.

@@ -1882,7 +1882,7 @@
         // ttyd 1.7.7 has none and would otherwise discard clipboard writes.
 
         // Marks a term instance as already wired. A Symbol rather than a string
-        // key so it cannot collide with xterm.js internals or another add-on.
+        // key so it cannot collide with xterm.js internals or another app.
         const HANDLERS_REGISTERED = Symbol('wrapperTerminalHandlers');
         const FIT_WATCHED = Symbol('wrapperTerminalFitWatch');
 
@@ -2625,7 +2625,7 @@
         // VERIFICATION GAP: the ingress (HTTPS) path is verified end to end in a
         // real browser; the plain-HTTP path is NOT. http://localhost counts as a
         // secure origin, so a local container cannot reproduce an insecure one —
-        // testing it needs the add-on reached over the LAN by IP. Accepted and
+        // testing it needs the app reached over the LAN by IP. Accepted and
         // documented (see DOCS.md "Clipboard (OSC 52)"). If you change this
         // chain, re-check it over http://<host-ip>:7680, not localhost.
         async function tryClipboardWrite(rawText) {

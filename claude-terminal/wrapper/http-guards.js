@@ -7,7 +7,7 @@ const crypto = require('crypto');
  *
  * These live outside server.js so they can be unit tested: server.js opens a
  * listener and creates directories at require time, so importing it from a test
- * would start the add-on. Same reason cache-policy.js is its own module.
+ * would start the app. Same reason cache-policy.js is its own module.
  */
 
 /**
@@ -172,7 +172,7 @@ function checkOrigin(header) {
     // Also allow requests coming through HA ingress, where the Supervisor
     // rewrites Host so a legitimate Origin will not match. This header is
     // not CORS-safelisted, so a cross-origin page cannot set it without a
-    // preflight the add-on never answers - and cannot put it on a WebSocket
+    // preflight the app never answers - and cannot put it on a WebSocket
     // handshake at all.
     //
     // Deferring to ingress here does not open a cross-site route through it.
@@ -180,7 +180,7 @@ function checkOrigin(header) {
     // - without a valid `ingress_session` cookie (supervisor/api/ingress.py,
     // handler), and the HA frontend sets that cookie SameSite=Strict
     // (frontend src/data/hassio/ingress.ts), so a handshake started by another
-    // site arrives without it and is refused before reaching the add-on.
+    // site arrives without it and is refused before reaching the app.
     // Comparing Origin to X-Forwarded-Host here instead would add nothing but
     // breakage for reverse proxies in front of HA that do not pass Host.
     if (header('x-ingress-path')) return { allowed: true };
@@ -279,7 +279,7 @@ function createOriginGuard({ log = console.warn, now = monotonic } = {}) {
  *
  * `allowSameSite: false` refuses `same-site` too, for uploads: they write into
  * /config, and a page on another port or subdomain of the same site (another
- * add-on, a router's admin page) can send one - a no-cors POST of a raw body
+ * app, a router's admin page) can send one - a no-cors POST of a raw body
  * needs no preflight. Only same-origin, none and an absent header pass then;
  * the sidebar's own requests are same-origin, ingress included. A download
  * leaks nothing to such a page, so it keeps the default.
@@ -499,7 +499,7 @@ function createRequestDeadline({ totalMs, idleMs, log = console.warn }) {
  *
  * multer signals a rejected file type by handing an ordinary Error to the error
  * middleware, so matching on MulterError alone reported a disallowed file as a
- * 500 - the add-on claiming it had broken, when the request was simply refused.
+ * 500 - the app claiming it had broken, when the request was simply refused.
  * Anything unrecognised stays a 500: telling a user to fix their request is
  * wrong and unactionable when the fault is ours.
  */

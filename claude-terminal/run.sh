@@ -300,7 +300,7 @@ install_shipped_claude_assets() {
 
 # Reclaim persistent storage taken by superseded Claude Code binaries.
 #
-# The native CLI self-updates through its own path regardless of any add-on
+# The native CLI self-updates through its own path regardless of any app
 # setting (autoUpdatesProtectedForNative exempts native installs from the
 # autoUpdates toggle), leaving a ~250 MB binary behind in versions/ on every
 # update. XDG_DATA_HOME points into /data, so each one is dead weight carried
@@ -346,13 +346,13 @@ prune_claude_versions() {
 # CLAUDE_CONFIG_DIR (unset here), falling back to HOME:
 #   ~/.claude/.credentials.json   OAuth credentials
 #   ~/.claude.json                account and settings
-# Earlier versions of this add-on kept the login in other locations; this
+# Earlier versions of this app kept the login in other locations; this
 # copies it into HOME once, on the first boot that runs this code, and then
 # closes the window for good.
 #
 # Why the window closes, and never reopens (SECURITY):
 #   Two of the sources below, /config/claude-config and /tmp/claude-config, are
-#   writable by other add-ons and by Samba users. An earlier version re-checked
+#   writable by other apps and by Samba users. An earlier version re-checked
 #   every source on every boot, migrating any that "appeared later" — so after
 #   the admin ran /logout (which deletes the HOME credential), a login a
 #   different writer had planted in /config/claude-config would be copied into
@@ -399,7 +399,7 @@ migrate_legacy_auth_files() {
     for legacy_path in "${legacy_locations[@]}"; do
         [ -d "$legacy_path" ] || continue
 
-        # The original add-on mirrored /root, so a credential may sit in a
+        # The original app mirrored /root, so a credential may sit in a
         # .claude/ directory as it does in HOME, or loose at the top level.
         cred_src=""
         account_src=""
@@ -493,7 +493,7 @@ setup_session_picker() {
     fi
 
     # Expose the health check as a user-facing diagnostic. It already runs once
-    # at boot into the add-on log, which is not where a user looks when the
+    # at boot into the app log, which is not where a user looks when the
     # terminal misbehaves - they are in the terminal. A symlink rather than a
     # copy so the two can never drift.
     if [ -f "/opt/scripts/health-check.sh" ]; then
@@ -579,8 +579,8 @@ auto_install_packages() {
 
 # Run the user's init_commands once per start, after packages and Docker CLI
 # are in place and before the terminal (adapted from ESJavadex/claude-code-ha
-# #33). They come only from the add-on options, which only HA admins can
-# change; nothing under /config is ever run, since other add-ons can write
+# #33). They come only from the app options, which only HA admins can
+# change; nothing under /config is ever run, since other apps can write
 # there. A failure warns and startup carries on.
 #
 # Each command's shell gets INIT_COMMAND_TIMEOUT seconds, then SIGTERM, then
@@ -859,7 +859,7 @@ export_upload_max_mb() {
 # option a no-op for anyone who does not set it.
 #
 # A configured directory that does not exist warns and falls back rather than
-# failing: a typo in an add-on option must never take the terminal down, since
+# failing: a typo in an app option must never take the terminal down, since
 # the terminal is how the user would fix the typo. Claude Code shows its
 # one-time per-directory trust prompt on first use of a new directory.
 get_working_directory() {
@@ -990,13 +990,13 @@ prune_uploaded_images() {
 # level goes once it is old enough, whatever its name and whoever put it
 # there. A folder chosen with "Upload here" is never swept.
 #
-# Only an inbox the add-on made, though: the wrapper writes the marker
+# Only an inbox the app made, though: the wrapper writes the marker
 # .ctp-inbox into the folder when it makes it (files-upload.js), and a folder
 # without one, such as an `uploads` the user had before the inbox existed, is
 # left alone and said so, with how to opt in (unless upload_retention_days is
 # 0, when nothing would be swept). The line does not say who made the folder:
 # a marker the wrapper could not write, or one the user deleted to opt out,
-# leaves a folder the add-on made. The marker must be a regular
+# leaves a folder the app made. The marker must be a regular
 # file - `[ -f ]` follows a link, so a symlink to any file would pass - and
 # is never swept itself.
 #
@@ -1148,7 +1148,7 @@ start_wrapper_service() {
     fi
 }
 
-# Run the wrapper once, prefixing its output into the add-on log. Under
+# Run the wrapper once, prefixing its output into the app log. Under
 # pipefail the pipeline's status is node's, which is what supervise reports.
 #
 # Each line goes through log_output_line: the wrapper JSON-quotes the names
@@ -1418,7 +1418,7 @@ main() {
 #
 # The guard matches the convention already used by health-check.sh and
 # setup-ha-mcp.sh, and lets tests/ source this file to exercise individual
-# helpers against stubbed bashio functions without starting the add-on.
+# helpers against stubbed bashio functions without starting the app.
 if [ "${BASH_SOURCE[0]}" = "${0}" ]; then
     main "$@"
 fi
