@@ -68,10 +68,21 @@ HA_MCP_DATA_FILES=(
 #   takes non-beta feature flags and backup settings only from env vars, and
 #   with none set it runs on its defaults, which are the defaults of ha-mcp's
 #   own app (best-practice checks on, auto-backup on, read-only and redaction
-#   off).
+#   off). The one exception is LEGACY_COMPONENT_FALLBACK, below.
 # - No beta flag is set here (ENABLE_BETA_FEATURES and its sub-flags). ha-mcp
 #   reads those from feature_flags.json in its data dir too, and an env var
 #   beats the file, so one set here would override the user's choice.
+# - LEGACY_COMPONENT_FALLBACK: ha-mcp has an optional companion, the
+#   ha_mcp_tools component, that users update through the Marketplace
+#   (formerly HACS) while this image pins the server, so the two versions
+#   drift apart. 10.0.0 refuses any
+#   component of another version, and 9.5.0 refuses a 10.0.0 one: every tool
+#   that asks the component then fails. With this on, a tool that has a route
+#   for installs without the component takes it instead. Upstream calls those
+#   routes unsupported. It also covers a current component that fails a
+#   command; ha-mcp logs a warning either way. No effect in normal use without
+#   the component, but when ha-mcp cannot reach Core (a restart) it logs the
+#   same warning, so that alone does not prove a version mismatch.
 # - MCP_HEALTHZ: an unauthenticated GET /healthz for wait_for_http, on loopback.
 # - HA_MCP_DISABLE_UPDATE_CHECK / FASTMCP_CHECK_FOR_UPDATES: ha-mcp asks PyPI
 #   for a newer ha-mcp, and its bundled fastmcp for a newer fastmcp, at
@@ -95,6 +106,7 @@ run_ha_mcp() {
     MCP_HEALTHZ=true \
     HA_MCP_CONFIG_DIR="${HA_MCP_DATA_DIR}" \
     HA_MCP_DISABLE_SETTINGS_UI=true \
+    LEGACY_COMPONENT_FALLBACK=true \
     HA_MCP_DISABLE_UPDATE_CHECK=true \
     FASTMCP_CHECK_FOR_UPDATES=off \
     FASTMCP_SHOW_SERVER_BANNER=false \
