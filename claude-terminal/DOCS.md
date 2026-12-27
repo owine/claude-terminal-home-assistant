@@ -428,6 +428,8 @@ The app runs ha-mcp as one background server, shared by every Claude session, li
 
 ha-mcp's own settings page is turned off: in this app it would edit this app's configuration, not ha-mcp's. ha-mcp runs with the defaults of its own Home Assistant app (best-practice checks and automatic backups of what it changes on; read-only mode off). Its state lives in `/data/ha-mcp`, and its backups in `/data/ha_mcp_backups`; both are part of the app's Home Assistant backups.
 
+If you also installed ha-mcp's optional `ha_mcp_tools` component in Home Assistant (through HACS), keep it on the same version as the bundled ha-mcp, which each release of this app lists under **Bundled versions**. While the two differ, tools that have a fallback work as if the component were not installed, with fewer features, and the app log shows a `legacy_component_fallback` warning. Tools that only the component provides, such as its file tools, can fail until the versions match.
+
 The integration provides dozens of tools for:
 - Entity search and control
 - Automation and script management

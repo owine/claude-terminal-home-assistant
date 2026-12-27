@@ -333,6 +333,7 @@ cat > "$env_bin" <<'EOF'
 #!/bin/sh
 for v in HOMEASSISTANT_URL HOMEASSISTANT_TOKEN MCP_HOST MCP_PORT MCP_SECRET_PATH \
          MCP_HEALTHZ HA_MCP_CONFIG_DIR HA_MCP_DISABLE_SETTINGS_UI \
+         LEGACY_COMPONENT_FALLBACK \
          HA_MCP_DISABLE_UPDATE_CHECK FASTMCP_CHECK_FOR_UPDATES \
          FASTMCP_ENABLE_RICH_LOGGING; do
     eval "printf '%s=%s\n' $v \"\${$v-UNSET}\""
@@ -349,6 +350,7 @@ assert_contains "on its own port" "$out" "[ha-mcp] MCP_PORT=7682"
 assert_contains "reaches Core through the Supervisor proxy" "$out" "[ha-mcp] HOMEASSISTANT_URL=http://supervisor/core"
 assert_contains "with the Supervisor token" "$out" "[ha-mcp] HOMEASSISTANT_TOKEN=live-token"
 assert_contains "its settings page is off" "$out" "[ha-mcp] HA_MCP_DISABLE_SETTINGS_UI=true"
+assert_contains "a component of another version falls back" "$out" "[ha-mcp] LEGACY_COMPONENT_FALLBACK=true"
 assert_contains "its health route is on" "$out" "[ha-mcp] MCP_HEALTHZ=true"
 assert_contains "its state goes to its own folder" "$out" "[ha-mcp] HA_MCP_CONFIG_DIR=/data/ha-mcp"
 assert_contains "ha-mcp's update check is off" "$out" "[ha-mcp] HA_MCP_DISABLE_UPDATE_CHECK=true"
