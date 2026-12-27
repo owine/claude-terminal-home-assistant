@@ -339,60 +339,39 @@ wheels = [
 
 [[package]]
 name = "ha-mcp"
-version = "9.5.0"
+version = "10.0.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "annotated-types" },
     { name = "anyio" },
     { name = "authlib" },
-    { name = "cachetools" },
     { name = "certifi" },
-    { name = "click", marker = "sys_platform != 'emscripten'" },
-    { name = "colorama", marker = "sys_platform == 'win32'" },
     { name = "cryptography" },
     { name = "cyclopts" },
-    { name = "dnspython" },
-    { name = "docstring-parser" },
+    { name = "email-validator" },
     { name = "exceptiongroup" },
     { name = "griffelib" },
     { name = "httpx", extra = ["socks"] },
     { name = "httpx2" },
-    { name = "idna" },
-    { name = "jaraco-classes" },
-    { name = "jaraco-context" },
-    { name = "jaraco-functools" },
-    { name = "jeepney", marker = "sys_platform == 'linux'" },
     { name = "joserfc" },
     { name = "jsonref" },
     { name = "jsonschema" },
     { name = "jsonschema-path" },
-    { name = "jsonschema-specifications" },
-    { name = "keyring" },
-    { name = "markdown-it-py" },
-    { name = "mdurl" },
-    { name = "more-itertools" },
     { name = "openapi-pydantic" },
     { name = "opentelemetry-api" },
     { name = "packaging" },
     { name = "platformdirs" },
     { name = "psutil" },
     { name = "py-key-value-aio", extra = ["filetree", "keyring", "memory"] },
-    { name = "pycparser", marker = "implementation_name != 'PyPy' and platform_python_implementation != 'PyPy'" },
-    { name = "pydantic", extra = ["email"] },
+    { name = "pydantic" },
     { name = "pydantic-monty" },
     { name = "pydantic-settings" },
-    { name = "pygments" },
     { name = "pyjwt", extra = ["crypto"] },
     { name = "pyperclip" },
     { name = "python-dotenv" },
     { name = "python-multipart" },
     { name = "pywin32", marker = "sys_platform == 'win32'" },
     { name = "pyyaml" },
-    { name = "referencing" },
     { name = "rich" },
-    { name = "rpds-py" },
-    { name = "secretstorage", marker = "sys_platform == 'linux'" },
-    { name = "socksio" },
     { name = "sse-starlette" },
     { name = "starlette" },
     { name = "truststore" },
@@ -404,9 +383,9 @@ dependencies = [
     { name = "uvicorn", marker = "sys_platform != 'emscripten'" },
     { name = "watchfiles" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/58/4f/37fe1f73c9f140a2462e25cd100d09bbfd8fbfc2dd787c84b7e35fb43db6/ha_mcp-9.5.0.tar.gz", hash = "sha256:f2ff20ce3e9ab29176de66f889cb969fa484981d7807ec993e5436a3d2b7dc7e", size = 4041747, upload-time = "2026-12-10T00:48:12.361Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/8e/ad/61985e8424fb458513b4d60e115ca961a8d9f45536fca914b40128e05a05/ha_mcp-10.0.0.tar.gz", hash = "sha256:5826126bc2002a1d16a1d466cb34795baf34db21e63fd073727a8f032555f8ce", size = 4101605, upload-time = "2026-12-26T00:30:21.77Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/72/ec/d539945acdf7b9878749e7c41f33958d33d9a2f96489354371b90da405d9/ha_mcp-9.5.0-py3-none-any.whl", hash = "sha256:31416b5cee810d20cf2507f6044c921d089e21590507dfeb4d526a465b002e4c", size = 4530607, upload-time = "2026-12-10T00:48:09.589Z" },
+    { url = "https://files.pythonhosted.org/packages/2d/92/e94b5f1a41b9ef14b403d720b042edf13be245de52c3aec68bd33ae57e3e/ha_mcp-10.0.0-py3-none-any.whl", hash = "sha256:4873d7781a0911147b236490640ccd2d5a2a81b47ba6bd68e6bb6c716a7b236b", size = 4606696, upload-time = "2026-12-26T00:30:20.081Z" },
 ]
 
 [[package]]
@@ -418,7 +397,7 @@ dependencies = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "ha-mcp", specifier = "==9.5.0" }]
+requires-dist = [{ name = "ha-mcp", specifier = "==10.0.0" }]
 
 [[package]]
 name = "httpcore"
@@ -772,11 +751,6 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/8e/25/3ec212432a6031b65f043eaca9c820ddf87c0d0aa330023e64f79fcb5db6/pydantic-2.14.4.tar.gz", hash = "sha256:7c19f1d46f8accf55a4617a6116e1ade64840870f397b846a2c53fb9019414ba", size = 927354, upload-time = "2026-11-19T12:57:39.767Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/8a/8c/824a686c4ba815ddb0722f9e66272088bccd4e1ae1d2f7015375e4a4fc7f/pydantic-2.14.4-py3-none-any.whl", hash = "sha256:653a2ad9f6d8858529c77c72717d0ea991d6c6837fe683246b2f4b2bbfc3fadc", size = 494865, upload-time = "2026-11-19T12:57:37.688Z" },
-]
-
-[package.optional-dependencies]
-email = [
-    { name = "email-validator" },
 ]
 
 [[package]]
