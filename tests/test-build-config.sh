@@ -51,4 +51,9 @@ assert_eq "under build-args" "1" "$(active "$PUBLISH" | grep -B1 -E '^[[:space:]
 # comment mentioning it is fine.
 assert_not_contains "test.yml does not pass APK_REFRESH" "$(active "$TEST_WORKFLOW")" "APK_REFRESH"
 
+# The image ships the app's license from a copy inside the build context, which
+# cannot reach the repository's own LICENSE. Edit both, or this fails.
+assert_eq "claude-terminal/LICENSE is a copy of LICENSE" "1" \
+    "$(cmp -s "$REPO_ROOT/LICENSE" "$REPO_ROOT/claude-terminal/LICENSE" && echo 1 || echo 0)"
+
 finish_suite

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Source of icon.png and logo.png:
+       rsvg-convert -w 128 -h 128 icon.svg -o icon.png (and logo.png) -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#d4a574"/>
+      <stop offset="100%" stop-color="#c4956a"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="96" fill="url(#bg)"/>
+  <!-- { } braces, drawn as paths so no font is needed to render them -->
+  <g fill="none" stroke="#1e1e1e" stroke-opacity="0.85" stroke-width="40" stroke-linejoin="round">
+    <path d="M216 116 H196 Q156 116 156 156 V212 Q156 256 108 256 Q156 256 156 300 V356 Q156 396 196 396 H216"/>
+    <path d="M296 116 H316 Q356 116 356 156 V212 Q356 256 404 256 Q356 256 356 300 V356 Q356 396 316 396 H296"/>
+  </g>
+</svg>

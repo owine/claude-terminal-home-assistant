@@ -2,6 +2,8 @@
 
 An enhanced, web-based terminal with Claude Code CLI and persistent package management for Home Assistant.
 
+> **Unofficial project.** Not made, endorsed or supported by Anthropic, Home Assistant or the Open Home Foundation. Claude and Claude Code are trademarks of Anthropic PBC; Home Assistant is a trademark of the Open Home Foundation. Claude Code is proprietary software under Anthropic's own terms, not this project's MIT License. See [Third-Party Notices](https://github.com/owine/claude-terminal-home-assistant/blob/main/claude-terminal/THIRD_PARTY_NOTICES.md).
+
 ![Claude Terminal Screenshot](screenshot.png)
 
 *Claude Terminal Prowine running in Home Assistant*
@@ -162,3 +164,5 @@ A personal fork by [@owine](https://github.com/owine), built on the original **C
 ## License
 
 This project is licensed under the MIT License - see the [LICENSE](../LICENSE) file for details.
+
+That license covers this project's own code. Claude Code and the other software in the container image keep their own licenses: see [Third-Party Notices](https://github.com/owine/claude-terminal-home-assistant/blob/main/claude-terminal/THIRD_PARTY_NOTICES.md).

@@ -168,6 +168,13 @@ RUN set -eux; \
     ln -sf /root/.local/bin/uvx /usr/local/bin/uvx; \
     rm -rf /tmp/uv*; \
     \
+    # The tarball has no license files, so take them from the same release tag
+    mkdir -p /usr/share/licenses/uv; \
+    for f in LICENSE-APACHE LICENSE-MIT; do \
+        curl -fsSL --proto '=https' --tlsv1.2 -o "/usr/share/licenses/uv/$f" \
+            "https://raw.githubusercontent.com/astral-sh/uv/${UV_VERSION}/$f"; \
+    done; \
+    \
     # Verify installation
     /usr/local/bin/uv --version
 
@@ -199,6 +206,11 @@ RUN set -eux; \
     curl -fsSL --proto '=https' --tlsv1.2 -o /usr/bin/ha \
         "https://github.com/home-assistant/cli/releases/download/${HA_CLI_VERSION}/ha_${HA_ARCH}"; \
     chmod +x /usr/bin/ha; \
+    \
+    # The release is a bare binary, so take its license from the same tag
+    mkdir -p /usr/share/licenses/home-assistant-cli; \
+    curl -fsSL --proto '=https' --tlsv1.2 -o /usr/share/licenses/home-assistant-cli/LICENSE \
+        "https://raw.githubusercontent.com/home-assistant/cli/${HA_CLI_VERSION}/LICENSE"; \
     \
     # Verify installation. `ha` has no --version flag (it is a Supervisor API
     # client, and every subcommand needs one); --help exits 0 offline and is
@@ -258,6 +270,8 @@ RUN set -eux; \
     tar -xzf /tmp/gh.tar.gz -C /tmp; \
     mv /tmp/gh_${GH_CLI_VERSION}_linux_${GH_ARCH}/bin/gh /usr/bin/gh; \
     chmod +x /usr/bin/gh; \
+    mkdir -p /usr/share/licenses/github-cli; \
+    mv /tmp/gh_${GH_CLI_VERSION}_linux_${GH_ARCH}/LICENSE /usr/share/licenses/github-cli/LICENSE; \
     rm -rf /tmp/gh*; \
     \
     # Verify installation
@@ -292,6 +306,9 @@ RUN chmod +x /opt/wrapper/server.js
 COPY run.sh /run.sh
 COPY scripts/ /opt/scripts/
 COPY .claude/ /opt/.claude/
+# This app's license and the notices for everything else in the image. LICENSE
+# is a copy of the repository's: the build context cannot reach the root one.
+COPY LICENSE THIRD_PARTY_NOTICES.md /usr/share/licenses/claude-terminal-prowine/
 # The skill links to this guide as a file beside its SKILL.md
 COPY PERSISTENT_PACKAGES.md /opt/.claude/skills/persistent-package-manager/
 RUN chmod +x /run.sh \
