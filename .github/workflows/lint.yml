@@ -75,8 +75,11 @@ jobs:
             .trivyignore.yaml \
             .github/workflows/
 
-      - name: actionlint
-        uses: kjanat/actionlint@220b76cfa568e00ed8b3c476898f849a722b88e2 # v1.17.1
+      - name: arbitre
+        uses: jdx/arbitre@5af0583c9b2d2fa84da88c0fa459e941abdee12b # v3.2.0
+        with:
+          profile: correctness
+          args: --shellcheck=shellcheck
 
       - name: ESLint
         working-directory: claude-terminal/wrapper
