@@ -2,6 +2,8 @@
 
 An enhanced Home Assistant app that integrates Anthropic's Claude Code CLI with persistent package management and advanced features.
 
+> **Unofficial project.** Not made, endorsed or supported by Anthropic, Home Assistant or the Open Home Foundation. Claude and Claude Code are trademarks of Anthropic PBC; Home Assistant is a trademark of the Open Home Foundation. Claude Code is proprietary software under Anthropic's own terms, not this project's MIT License. See [Third-Party Notices](https://github.com/owine/claude-terminal-home-assistant/blob/main/claude-terminal/THIRD_PARTY_NOTICES.md).
+
 ## Recommended Plugins
 
 For an enhanced Claude Code experience with Home Assistant, we recommend installing the **Claude Home Assistant Plugins**:
@@ -108,9 +110,14 @@ If you have any questions or issues with this app, please create an issue in thi
 **Integrated Contributions:**
 - Petter Sandholdt ([@petterl](https://github.com/petterl)) - tmux session persistence ([PR #46](https://github.com/heytcass/home-assistant-addons/pull/46))
 - Brian Egge ([@brianegge](https://github.com/brianegge)) - ha-mcp Home Assistant MCP integration ([PR #49](https://github.com/heytcass/home-assistant-addons/pull/49))
+- Neil Sleightholm - terminal reconnect, viewport fit and window bar, ported from [claude-code-ha](https://github.com/ESJavadex/claude-code-ha)
+- Thomas Maimann Andersen - terminal text size, ported from [claude-code-ha](https://github.com/ESJavadex/claude-code-ha)
+- Eifel-Joe - Ctrl+C guard and PATH order, adapted from [Claude Workbench](https://github.com/Eifel-Joe/claude-workbench)
 
 This app was created and enhanced with the assistance of Claude Code itself!
 
 ## License
 
 This repository is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+
+That license covers this project's own code. Claude Code and the other software in the container image keep their own licenses: see [Third-Party Notices](https://github.com/owine/claude-terminal-home-assistant/blob/main/claude-terminal/THIRD_PARTY_NOTICES.md).

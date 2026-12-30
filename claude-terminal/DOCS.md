@@ -2,6 +2,8 @@
 
 An enhanced terminal interface for Anthropic's Claude Code CLI in Home Assistant.
 
+> **Unofficial project.** Not made, endorsed or supported by Anthropic, Home Assistant or the Open Home Foundation. Claude and Claude Code are trademarks of Anthropic PBC; Home Assistant is a trademark of the Open Home Foundation. Claude Code is proprietary software under Anthropic's own terms, not this project's MIT License. See [Third-Party Notices](https://github.com/owine/claude-terminal-home-assistant/blob/main/claude-terminal/THIRD_PARTY_NOTICES.md).
+
 ## About
 
 Claude Terminal Prowine is a personal fork by [@owine](https://github.com/owine), built on the original **Claude Terminal** by Tom Cassady ([@heytcass](https://github.com/heytcass)) and the enhanced **claude-code-ha** fork by Javier Santos ([@esjavadex](https://github.com/esjavadex)). It provides a web-based terminal with Claude Code CLI pre-installed plus persistent package management capabilities. Access Claude's powerful AI capabilities directly from your Home Assistant dashboard with the added benefit of installing and persisting custom packages across restarts. For full credits, see the [repository README](https://github.com/owine/claude-terminal-home-assistant#credits).

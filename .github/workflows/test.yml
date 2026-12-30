@@ -222,6 +222,16 @@ jobs:
           fi
           echo "tempio: absent, as intended"
 
+          # Licenses that must travel with the image: gh, uv and ha ship none in
+          # the image unless the Dockerfile puts them there.
+          docker exec smoke-test sh -ec '
+            cd /usr/share/licenses
+            for f in claude-terminal-prowine/LICENSE claude-terminal-prowine/THIRD_PARTY_NOTICES.md \
+              github-cli/LICENSE home-assistant-cli/LICENSE uv/LICENSE-APACHE uv/LICENSE-MIT; do
+              [ -s "$f" ] || { echo "ERROR: /usr/share/licenses/$f is missing or empty"; exit 1; }
+            done'
+          echo "license files: present"
+
           # ha-mcp runs as one loopback HTTP server (setup-ha-mcp.sh). The fake
           # token takes boot down that path; Core is unreachable here, which
           # the server tolerates. Its settings page must be off: in an app
