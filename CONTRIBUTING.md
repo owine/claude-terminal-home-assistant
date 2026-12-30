@@ -67,7 +67,7 @@ shellcheck --external-sources claude-terminal/run.sh \
   tests/*.sh test-wrapper-integration.sh                  # Shell scripts
 yamllint -c .yamllint.yml claude-terminal/config.yaml \
   .trivy.yaml .trivyignore.yaml .github/workflows/        # YAML files
-npx @kjanat/actionlint@1.17.1                             # GitHub Actions (same version as lint.yml)
+uvx arbitre@3.2.0 --profile correctness                   # GitHub Actions (same version as lint.yml; needs shellcheck on PATH)
 (cd claude-terminal/wrapper && npm ci && npm run lint)    # ESLint (wrapper JS)
 ruff check                                                # Python (tools/)
 ```
@@ -212,7 +212,7 @@ All PRs trigger automated workflows:
 - hadolint for Dockerfile
 - shellcheck for shell scripts
 - yamllint for YAML files
-- actionlint for GitHub Actions
+- arbitre for GitHub Actions
 - ESLint for the wrapper's JavaScript
 - Ruff for Python (`tools/`)
 

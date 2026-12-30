@@ -9,7 +9,7 @@ All linting runs automatically on every pull request, and on pushes to `main` th
 - **hadolint** - Dockerfile best practices (via action)
 - **shellcheck** - Shell script analysis (pre-installed on runners)
 - **yamllint** - YAML file validation (pre-installed on runners)
-- **actionlint** - GitHub Actions workflow validation (the maintained fork, via `kjanat/actionlint`; Homebrew's `actionlint` is the stale upstream and does not know the `ubuntu-26.04` labels)
+- **arbitre** - GitHub Actions workflow validation (via the `jdx/arbitre` action), with the `correctness` profile: the stricter default profile fails this repo. It runs shellcheck on `run:` scripts, and the CI step fails if shellcheck is missing; a local run without it on `PATH` skips those checks
 - **ESLint** - Wrapper JS (`server.js`, `public/sw.js`) via `setup-node` + `npm run lint`
 - **Ruff** - Python (`tools/`) via the `astral-sh/ruff-action` (version pinned, Renovate-managed)
 
@@ -44,7 +44,7 @@ yamllint -c .yamllint.yml claude-terminal/config.yaml \
   .trivy.yaml .trivyignore.yaml .github/workflows/
 
 # GitHub Actions
-npx @kjanat/actionlint@1.17.1   # same version as lint.yml; not brew's actionlint (stale 1.7.12, rejects ubuntu-26.04)
+uvx arbitre@3.2.0 --profile correctness   # same version and profile as lint.yml; needs shellcheck on PATH to check run: scripts
 
 # GitHub Actions security (zizmor). <version> is the CLI the pinned zizmor-action
 # runs: the first line of the zizmor step's CI log names it

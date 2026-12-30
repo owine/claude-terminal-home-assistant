@@ -77,7 +77,7 @@ shellcheck --external-sources claude-terminal/run.sh claude-terminal/scripts/*.s
   claude-terminal/scripts/persist-install tests/*.sh test-wrapper-integration.sh
 yamllint -c .yamllint.yml claude-terminal/config.yaml claude-terminal/translations/ \
   .trivy.yaml .trivyignore.yaml .github/workflows/
-npx @kjanat/actionlint@1.17.1   # same version as lint.yml; not brew's actionlint (stale 1.7.12, rejects ubuntu-26.04)
+uvx arbitre@3.2.0 --profile correctness   # same version and profile as lint.yml; needs shellcheck on PATH to check run: scripts
 (cd claude-terminal/wrapper && npm ci && npm run lint)   # ESLint (wrapper JS)
 ruff check                                                # Python (tools/)
 # zizmor (workflow security); <version> is the one zizmor.yml's pinned Action
@@ -303,7 +303,7 @@ gh run list --workflow=publish.yml --limit 3
 |----------|---------|---------|
 | `release-drafter.yml` | Push to main, manual | Refresh the draft GitHub Release (notes + next version) |
 | `test.yml` | Push to main, PRs | Unit tests (shell + wrapper JS), build validation (init → per-arch native builds + smoke test, no QEMU), and the browser integration test as four parallel amd64 jobs summarised by `Integration tests`. On a PR touching nothing under `claude-terminal/`, `tests/` or test.yml, the build, smoke and browser steps skip while the required checks still report |
-| `lint.yml` | Push/PR to main | hadolint, shellcheck, yamllint, actionlint, ESLint, Ruff |
+| `lint.yml` | Push/PR to main | hadolint, shellcheck, yamllint, arbitre, ESLint, Ruff |
 | `publish.yml` | Release published | Build + sign + push images, then bump `config.yaml` + prepend `CHANGELOG.md` on main (init → per-arch → manifest → promote + scan) |
 | `zizmor.yml` | Push to main, PRs | zizmor workflow security lint, fails at medium+; the fleet's canonical copy (owine/renovate-config README, zizmor). Ignores: inline with a reason, or by file name in `.github/zizmor.yml` (only `apk-arch-rerun.yml`'s `ref-version-mismatch`) |
 | `security.yml` | Push/PR to main + weekly cron | Trivy filesystem security scan; opens tracking issue on findings |

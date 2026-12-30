@@ -138,7 +138,7 @@ Security features and improvements:
 
 **Requirements for development:**
 - Docker (container runtime)
-- Linters: `hadolint`, `shellcheck`, `yamllint`, `ruff`, and Node.js (`brew install hadolint shellcheck yamllint ruff node`); actionlint runs through `npx @kjanat/actionlint`
+- Linters: `hadolint`, `shellcheck`, `yamllint`, `ruff`, and Node.js (`brew install hadolint shellcheck yamllint ruff node uv`); arbitre runs through `uvx arbitre@3.2.0 --profile correctness` and needs `shellcheck` on `PATH`
 
 See [CONTRIBUTING.md](../CONTRIBUTING.md) and [.github/LINTING.md](../.github/LINTING.md) for the full build, run, and lint commands.
 
