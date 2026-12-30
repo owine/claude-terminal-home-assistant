@@ -121,7 +121,7 @@ everything but `test-tmux-conf.sh` (no tmux there), and needs no build:
 
 ```bash
 docker run --rm -v "$PWD:/repo:ro" -w /repo --entrypoint bash \
-  ghcr.io/home-assistant/base:3.24 tests/run-tests.sh
+  ghcr.io/home-assistant/base:3.25 tests/run-tests.sh
 ```
 
 ## Test seams in production code

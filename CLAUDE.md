@@ -21,10 +21,10 @@ brew install hadolint shellcheck yamllint ruff node
 
 ### Build & Test
 ```bash
-# Build the image. base:3.24 is multi-arch, so buildx picks the arch; pass
+# Build the image. base:3.25 is multi-arch, so buildx picks the arch; pass
 # --platform linux/arm64 to cross-build. The tag (no digest) is fine for local
-# dev — the committed Dockerfile pins base:3.24 by digest (Renovate-managed).
-docker build --build-arg BUILD_FROM=ghcr.io/home-assistant/base:3.24 \
+# dev — the committed Dockerfile pins base:3.25 by digest (Renovate-managed).
+docker build --build-arg BUILD_FROM=ghcr.io/home-assistant/base:3.25 \
   -t local/claude-terminal-prowine ./claude-terminal
 # Add --no-cache when npm or Python dependencies change
 
@@ -165,7 +165,7 @@ in 2.7.4.
 - `XDG_CONFIG_HOME=/data/.config`, `XDG_CACHE_HOME=/data/.cache`, `XDG_STATE_HOME=/data/.local/state`, `XDG_DATA_HOME=/data/.local/share`
 
 ### Important Constraints
-- No sudo in dev environment; targets Alpine Linux 3.24
+- No sudo in dev environment; targets Alpine Linux 3.25
 - Multi-architecture: amd64 + aarch64
 - **CRITICAL:** `wrapper/package-lock.json` must be committed (deterministic npm builds)
 - **CRITICAL:** `ha-mcp/uv.lock` must be committed (deterministic Python builds)
@@ -197,7 +197,7 @@ Note: `.gitignore` has a specific exception for `!claude-terminal/wrapper/packag
 ```bash
 docker run --rm --entrypoint bash \
   -v $(pwd)/claude-terminal/ha-mcp:/opt/ha-mcp \
-  ghcr.io/home-assistant/base:3.24 -c \
+  ghcr.io/home-assistant/base:3.25 -c \
   'apk add --no-cache curl > /dev/null 2>&1 && \
    curl -fsSL https://astral.sh/uv/install.sh | sh > /dev/null 2>&1 && \
    export PATH="$HOME/.local/bin:$PATH" && \
@@ -212,7 +212,7 @@ Note: Renovate auto-tracks both `pyproject.toml` + `uv.lock`. Manual updates rar
 - All GitHub Actions use SHA256 digest pinning (Renovate auto-updates)
 - Alpine packages in `Dockerfile` are pinned to exact versions; Renovate's dockerfile manager extracts those `apk add` pins natively (datasource `apk`)
 - The HA base image (`ghcr.io/home-assistant/base`) is pinned to a tag + digest in the Dockerfile `BUILD_FROM` ARG and tracked by Renovate's built-in dockerfile manager (digest auto-updated)
-- **IMPORTANT:** When bumping the Alpine base image (e.g., 3.24 → 3.25), you must also update `branch=v3.24` → `branch=v3.25` in the apk `registryUrls` packageRule in `renovate.json` — otherwise Renovate will look up versions from the wrong Alpine release
+- **IMPORTANT:** When bumping the Alpine base image (e.g., 3.25 → 3.26), you must also update `branch=v3.25` → `branch=v3.26` in the apk `registryUrls` packageRule in `renovate.json` — otherwise Renovate will look up versions from the wrong Alpine release
 - See `renovate.json` for config
 
 ## Release Management

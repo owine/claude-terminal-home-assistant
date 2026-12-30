@@ -32,9 +32,9 @@ See [CLAUDE.md](./CLAUDE.md) for comprehensive development documentation.
 Before submitting changes, always test locally:
 
 ```bash
-# Build the app. base:3.24 is multi-arch, so this builds for the host;
+# Build the app. base:3.25 is multi-arch, so this builds for the host;
 # add --platform linux/arm64 (or linux/amd64) to cross-build.
-docker build --build-arg BUILD_FROM=ghcr.io/home-assistant/base:3.24 \
+docker build --build-arg BUILD_FROM=ghcr.io/home-assistant/base:3.25 \
   -t local/claude-terminal:test ./claude-terminal
 
 # Run locally (7680 = web UI/ingress; ttyd is loopback-only inside the container).
@@ -232,7 +232,7 @@ Check GitHub Actions results before requesting review
 **Solution:** Use `--no-cache` flag when dependencies change:
 ```bash
 docker build --no-cache \
-  --build-arg BUILD_FROM=ghcr.io/home-assistant/base:3.24 \
+  --build-arg BUILD_FROM=ghcr.io/home-assistant/base:3.25 \
   -t local/claude-terminal:test ./claude-terminal
 ```
 

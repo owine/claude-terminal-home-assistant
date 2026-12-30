@@ -1,6 +1,6 @@
 # Home Assistant base image — multi-arch minimal Alpine; buildx selects the arch per build.
-# For local testing, override with --build-arg BUILD_FROM=ghcr.io/home-assistant/base:3.24
-ARG BUILD_FROM=ghcr.io/home-assistant/base:3.24@sha256:79952bf1e1155b2b2480898792a3168a133bc4c094ed5c0bf343fc2a0d06f858
+# For local testing, override with --build-arg BUILD_FROM=ghcr.io/home-assistant/base:3.25
+ARG BUILD_FROM=ghcr.io/home-assistant/base:3.25@sha256:819f73d679a1b47a63b600c367c9c7c811326b0fc40e45aceafbc177b8ea39cd
 FROM ${BUILD_FROM}
 
 # io.hass.type: the base image sets "base", and the builder action stamps only
@@ -29,25 +29,25 @@ ARG APK_REFRESH=""
 RUN echo "apk refresh: ${APK_REFRESH:-none}" \
     && apk upgrade --no-cache \
     && apk add --no-cache \
-    bash=5.3.9-r1 \
-    curl=8.23.0-r0 \
-    git=2.54.1-r0 \
+    bash=5.3.9-r2 \
+    curl=8.24.0-r0 \
+    git=2.56.1-r0 \
     jq=1.8.2-r0 \
     nano=9.4-r0 \
-    nodejs=24.24.0-r0 \
-    npm=11.12.1-r0 \
-    py3-aiohttp=3.13.5-r0 \
+    nodejs=26.15.1-r0 \
+    npm=12.2.3-r0 \
+    py3-aiohttp=3.14.5-r0 \
     py3-beautifulsoup4=4.15.0-r0 \
-    py3-pip=26.1.2-r1 \
-    py3-requests=2.33.1-r0 \
-    py3-yaml=6.0.3-r2 \
+    py3-pip=26.2.1-r1 \
+    py3-requests=2.34.2-r0 \
+    py3-yaml=6.0.4-r0 \
     python3=3.14.11-r0 \
-    tmux=3.7c-r0 \
+    tmux=3.8a-r0 \
     tree=2.3.2-r0 \
     ttyd=1.7.7-r0 \
     vim=9.2.1611-r0 \
     wget=1.25.0-r3 \
-    yq-go=4.53.3-r2 \
+    yq-go=4.54.1-r1 \
     && rm -f /usr/bin/tempio
 
 # The rm above drops tempio, the base image's config-templating binary: nothing
