@@ -42,7 +42,7 @@ RUN echo "apk refresh: ${APK_REFRESH:-none}" \
     py3-requests=2.34.2-r0 \
     py3-yaml=6.0.4-r0 \
     python3=3.14.11-r0 \
-    tmux=3.8a-r0 \
+    tmux=3.8b-r0 \
     tree=2.3.2-r0 \
     ttyd=1.7.7-r0 \
     vim=9.2.1611-r0 \
