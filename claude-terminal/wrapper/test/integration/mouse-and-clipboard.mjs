@@ -11,7 +11,7 @@
 // Not part of `npm test` — it needs a running container and real browser
 // engines. CI runs it in test.yml's Integration jobs; run it locally:
 //
-//   docker build --build-arg BUILD_FROM=ghcr.io/home-assistant/base:3.24 \
+//   docker build --build-arg BUILD_FROM=ghcr.io/home-assistant/base:3.25 \
 //     -t local/ctp ./claude-terminal
 //   python3 tests/stub-supervisor.py &   # no Supervisor outside HA
 //   docker run -d --name ctp -p 7680:7680 \

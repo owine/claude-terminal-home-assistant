@@ -98,9 +98,9 @@ support, and whether the Claude binary runs at all).
 ### Development
 For local development and testing:
 ```bash
-# Build and run locally. base:3.24 is multi-arch, so this builds for the host;
+# Build and run locally. base:3.25 is multi-arch, so this builds for the host;
 # add --platform linux/arm64 (or linux/amd64) to cross-build.
-docker build --build-arg BUILD_FROM=ghcr.io/home-assistant/base:3.24 \
+docker build --build-arg BUILD_FROM=ghcr.io/home-assistant/base:3.25 \
   -t local/claude-terminal-prowine ./claude-terminal
 # No Supervisor outside Home Assistant: the stub serves the app options
 python3 tests/stub-supervisor.py &
@@ -115,7 +115,7 @@ curl -X GET http://localhost:7680/  # 7680 = web UI/ingress (ttyd listens on con
 
 ## Architecture
 
-- **Base Image**: Home Assistant Alpine Linux base (3.24)
+- **Base Image**: Home Assistant Alpine Linux base (3.25)
 - **Container Runtime**: Docker
 - **Web Terminal**: ttyd (v1.7.7) for browser-based access
 - **Session Persistence**: tmux for terminal session management
