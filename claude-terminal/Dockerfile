@@ -1,6 +1,6 @@
 # Home Assistant base image — multi-arch minimal Alpine; buildx selects the arch per build.
 # For local testing, override with --build-arg BUILD_FROM=ghcr.io/home-assistant/base:3.24
-ARG BUILD_FROM=ghcr.io/home-assistant/base:3.24@sha256:5021aac8a4b7f2a1397e23a9749dfe9f736463ffa471df6b200216c68d530fe6
+ARG BUILD_FROM=ghcr.io/home-assistant/base:3.24@sha256:79952bf1e1155b2b2480898792a3168a133bc4c094ed5c0bf343fc2a0d06f858
 FROM ${BUILD_FROM}
 
 # io.hass.type: the base image sets "base", and the builder action stamps only
