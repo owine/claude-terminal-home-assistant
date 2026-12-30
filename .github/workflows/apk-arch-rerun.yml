@@ -39,7 +39,7 @@ permissions:
 
 jobs:
   rerun:
-    uses: owine/renovate-config/.github/workflows/apk-arch-rerun.yml@79bd564fc24fcc41f0c8693457f8759413a3b9e2 # main
+    uses: owine/renovate-config/.github/workflows/apk-arch-rerun.yml@c66c739a50831b3c59eadcc0ada4f59f4542fee3 # main
     with:
       workflow: test.yml
       dockerfile: claude-terminal/Dockerfile
