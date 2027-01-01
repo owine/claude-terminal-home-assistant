@@ -3,8 +3,8 @@ revision = 5
 requires-python = ">=3.14"
 resolution-markers = [
     "python_full_version >= '3.15' and platform_python_implementation != 'PyPy'",
-    "python_full_version < '3.15' and platform_python_implementation != 'PyPy'",
     "python_full_version >= '3.15' and platform_python_implementation == 'PyPy'",
+    "python_full_version < '3.15' and platform_python_implementation != 'PyPy'",
     "python_full_version < '3.15' and platform_python_implementation == 'PyPy'",
 ]
 
@@ -336,7 +336,7 @@ wheels = [
 
 [[package]]
 name = "ha-mcp"
-version = "10.0.0"
+version = "10.0.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "anyio" },
@@ -380,9 +380,9 @@ dependencies = [
     { name = "uvicorn", marker = "sys_platform != 'emscripten'" },
     { name = "watchfiles" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/8e/ad/61985e8424fb458513b4d60e115ca961a8d9f45536fca914b40128e05a05/ha_mcp-10.0.0.tar.gz", hash = "sha256:5826126bc2002a1d16a1d466cb34795baf34db21e63fd073727a8f032555f8ce", size = 4101605, upload-time = "2026-12-26T00:30:21.77Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/6a/da/6b60cba88b538a26348d44ae395da86a6ab5a2ceb1e9b999d33146eda8eb/ha_mcp-10.0.1.tar.gz", hash = "sha256:a0628d3e3fe0789c395b2a8229c9ae8c6893eebb5c4415e8f557edfc858956d4", size = 4094291, upload-time = "2026-12-28T17:40:25.024Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/2d/92/e94b5f1a41b9ef14b403d720b042edf13be245de52c3aec68bd33ae57e3e/ha_mcp-10.0.0-py3-none-any.whl", hash = "sha256:4873d7781a0911147b236490640ccd2d5a2a81b47ba6bd68e6bb6c716a7b236b", size = 4606696, upload-time = "2026-12-26T00:30:20.081Z" },
+    { url = "https://files.pythonhosted.org/packages/ed/70/720c2d202ee4f682ba1c5894de1ab5e3a0474bb3d6e33184bf94995a9f63/ha_mcp-10.0.1-py3-none-any.whl", hash = "sha256:d8b8716a4cf2fc87789ce461fedcbd623b98d08599bed2d25be16016fe8283d0", size = 4602879, upload-time = "2026-12-28T17:40:22.856Z" },
 ]
 
 [[package]]
@@ -394,7 +394,7 @@ dependencies = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "ha-mcp", specifier = "==10.0.0" }]
+requires-dist = [{ name = "ha-mcp", specifier = "==10.0.1" }]
 
 [[package]]
 name = "httpcore"
