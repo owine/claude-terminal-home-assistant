@@ -31,6 +31,13 @@
       "matchDatasources": ["custom.claude-code"],
       "matchUpdateTypes": ["patch"],
       "automerge": true
+    },
+    {
+      "description": "ha-mcp's companion component in Home Assistant must have exactly the bundled server's version, and the Marketplace offers it within hours, so ha-mcp soaks 1 day, runs on any day, and has its own branch that the Mon/Wed/Fri bundle can't hold back. No `automerge` here on purpose: the shared presets turn it on for patch and minor and off for majors (labelled `needs-review`), and setting it here would override the majors too.",
+      "matchPackageNames": ["ha-mcp"],
+      "groupName": "ha-mcp",
+      "minimumReleaseAge": "1 day",
+      "schedule": ["at any time"]
     }
   ],
   "customManagers": [

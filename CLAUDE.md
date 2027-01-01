@@ -204,11 +204,12 @@ docker run --rm --entrypoint bash \
    cd /opt/ha-mcp && uv lock'
 git add claude-terminal/ha-mcp/uv.lock
 ```
-Note: Renovate auto-tracks both `pyproject.toml` + `uv.lock`. Manual updates rarely needed.
+Note: Renovate auto-tracks both `pyproject.toml` + `uv.lock`, one day after an ha-mcp release (see below). Manual updates rarely needed.
 
 ### Renovate
 - Auto-merges patch updates; groups minor updates; individual PRs for major
 - Tracks npm, Docker, GitHub Actions, Python (uv), and Alpine apk dependencies
+- `ha-mcp` has its own rule in `renovate.json`: 1-day soak, any day, own `ha-mcp` branch instead of the Mon/Wed/Fri bundle, because Home Assistant's companion component must match its version exactly. Patch and minor automerge once CI passes; majors open just as fast but need review. The rule sets no `automerge`: it would override the shared presets' `false` for majors. Merging only updates the draft release; users get the new ha-mcp when a release is published
 - All GitHub Actions use SHA256 digest pinning (Renovate auto-updates)
 - Alpine packages in `Dockerfile` are pinned to exact versions; Renovate's dockerfile manager extracts those `apk add` pins natively (datasource `apk`)
 - The HA base image (`ghcr.io/home-assistant/base`) is pinned to a tag + digest in the Dockerfile `BUILD_FROM` ARG and tracked by Renovate's built-in dockerfile manager (digest auto-updated)

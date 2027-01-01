@@ -113,7 +113,7 @@ jobs:
             .github/scripts/bundled-versions.cjs
             claude-terminal/Dockerfile
             claude-terminal/ha-mcp/pyproject.toml
-      # Renovate folds most Claude Code and ha-mcp bumps into one generic
+      # Renovate folds most of these bumps (not ha-mcp's) into one generic
       # "update all non-major dependencies" line, so every release states its
       # pinned versions here instead. Runs after the summary step and re-reads
       # the body, so it appends to the summarized draft. See the script header.
