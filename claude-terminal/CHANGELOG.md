@@ -1,5 +1,37 @@
 # Changelog
 
+## [3.8.6](https://github.com/owine/claude-terminal-home-assistant/compare/v3.8.5...v3.8.6) (2027-01-01)
+
+**1 bug fix · 5 dependency updates**
+
+### 🐛 Bug Fixes
+
+- replace the Claude logo and ship licence notices in the image ([#736](https://github.com/owine/claude-terminal-home-assistant/issues/736))
+
+### 📦 Dependencies
+
+- update dependency ha-mcp to v10.0.1 ([#749](https://github.com/owine/claude-terminal-home-assistant/issues/749))
+- update tmux apk package to v3.8b-r0 ([#743](https://github.com/owine/claude-terminal-home-assistant/issues/743))
+- update ghcr.io/home-assistant/base docker tag to v3.25 ([#739](https://github.com/owine/claude-terminal-home-assistant/issues/739))
+- update ghcr.io/home-assistant/base:3.24 docker digest to 79952bf ([#738](https://github.com/owine/claude-terminal-home-assistant/issues/738))
+- update vim apk package to v9.2.1611-r0 ([#730](https://github.com/owine/claude-terminal-home-assistant/issues/730))
+
+<!-- bundled-versions -->
+### Bundled versions
+
+| Component | Version |
+|---|---|
+| Claude Code | 2.1.352 ¹ |
+| ha-mcp | 10.0.1 |
+| ttyd | 1.7.7 |
+| tmux | 3.8b |
+| Node.js | 26.15.1 |
+| GitHub CLI | 2.108.0 |
+| Home Assistant CLI | 6.2.0 |
+| uv | 0.14.0 |
+
+¹ Claude Code updates itself on a running install; this is the version the image starts with.
+
 ## [3.8.5](https://github.com/owine/claude-terminal-home-assistant/compare/v3.8.4...v3.8.5) (2026-12-27)
 
 **ha-mcp 10:** Claude now has to read ha-mcp's best-practices guide before it can call services or manage pipelines. `ha_bulk_control` and `ha_get_operation_status` are now part of `ha_call_service`, so update any saved prompts, skills or permission rules that name them.
