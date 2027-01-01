@@ -1,7 +1,7 @@
 // Appends a "Bundled versions" table to the draft release's body.
 //
 // Renovate groups most patch and minor bumps into one weekly
-// `deps: update all non-major dependencies` PR, so a Claude Code or ha-mcp bump
+// `deps: update all non-major dependencies` PR, so a Claude Code bump
 // usually reaches the release notes as that one generic line, and a release
 // that bumps nothing says nothing about versions at all. This footer reads the
 // pins from the commit the draft is built from, so every release states what
